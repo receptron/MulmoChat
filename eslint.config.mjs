@@ -63,10 +63,16 @@ export default [
       "sonarjs/redundant-type-aliases": "off",
       "sonarjs/x-powered-by": "error",
       "sonarjs/cors": "off",
-      "sonarjs/no-empty-test-file": "error"
     },
     plugins: {
       prettier: prettierPlugin,
+    },
+  },
+  {
+    // sonarjs 4.2.3 stopped filtering this rule to test files itself; this glob is the one it used before.
+    files: ["**/*.{test,spec,cy}.{js,mjs,cjs,jsx,vue,ts,mts,cts,tsx}"],
+    rules: {
+      "sonarjs/no-empty-test-file": "error",
     },
   },
   {
