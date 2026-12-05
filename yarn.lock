@@ -1340,10 +1340,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.3.1":
-  version "7.8.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.8.1.tgz#6eb95ec0d7b4b8f7537a63e6163145a83ab42af4"
-  integrity sha512-HBbvLvYNoS6M/b80Y7ga6VBzTSoF/XxZ8OVKJ5ZiwuqlTn7YS6KTE3kS9/A9LkXavvtujOz1NUdkw1GkFqHpGA==
+"@mulmoclaude/core@^7.9.1":
+  version "7.9.1"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.9.1.tgz#7bc08b1f2550fdc9b39ae68c06e16c1c52c7097d"
+  integrity sha512-ceQdhoieqWKSksnncpqB2XLH0nSEGTRz+VFVZLOfuQa54NJsjJkCYcYD1yYRknvYl5HckY55GHqGkb/WSF2O/g==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"
@@ -1388,10 +1388,10 @@
     js-yaml "^5.5.0"
     marked "^18.3.0"
 
-"@mulmoclaude/mulmoscript-plugin@^7.0.2":
-  version "7.1.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-7.1.0.tgz#06dc35dd53a40eb077505e993bc8fe4f7d342ebc"
-  integrity sha512-9cpOyn+Q/Zf7NumAAkVxUGMTcU++sVvW7IgAwt2ou2h5sy48lUyXfNvJp/efkIL/53t5+CHBUksqLKxx03rb6Q==
+"@mulmoclaude/mulmoscript-plugin@^8.0.0":
+  version "8.0.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.0.0.tgz#52af20b031511abd154457fa3f37a9a2201cdd82"
+  integrity sha512-In6CrziBXFhmW3GuQyQUcFQ3IggJLiZZecxpRST3h4Uro3POI2uBHdvE+8VRhIYGrey3OAZHtlHu8oH0jv9qSA==
 
 "@mulmoclaude/x-plugin@^1.0.6":
   version "1.0.6"
