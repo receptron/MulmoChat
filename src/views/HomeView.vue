@@ -840,9 +840,13 @@ registerEventHandlers({
 });
 
 watch(
-  () =>
-    supportsAudioOutput.value ? (sidebarRef.value?.audioEl ?? null) : null,
-  (audioEl) => {
+  // Switching between voice providers can reuse the same <audio> element.
+  [
+    transportKind,
+    () =>
+      supportsAudioOutput.value ? (sidebarRef.value?.audioEl ?? null) : null,
+  ],
+  ([, audioEl]) => {
     attachRemoteAudioElement(audioEl);
   },
   { immediate: true },

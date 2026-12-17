@@ -1,0 +1,169 @@
+import type { RealtimeSessionEventHandlers } from "./useRealtimeSession";
+
+// Each speaker owns its transcripts. A model acknowledgment can start and
+// finish while the user's transcript is still open.
+export function duplexEvents(
+  handlers: () => RealtimeSessionEventHandlers,
+  onEnd?: () => void,
+) {
+  const users = new Set<string>();
+  const replies = new Set<string>();
+  const calls = new Map<string, string>();
+  return {
+    async receive(raw: string) {
+      const event = JSON.parse(raw);
+      const id = event.transcript_id;
+      const h = handlers();
+      switch (event.event_type) {
+        case "output.transcript.start": {
+          if (event.source === "user") {
+            if (!users.size) h.onSpeechStarted?.();
+            users.add(id);
+          } else if (event.source === "model") {
+            if (!replies.size) {
+              h.onConversationStarted?.();
+              h.onAudioPlaybackStarted?.();
+            }
+            replies.add(id);
+          }
+          break;
+        }
+        case "output.transcript.delta":
+          if (
+            replies.has(id) &&
+            event.transcription_type !== "interim" &&
+            event.text
+          )
+            h.onTextDelta?.(event.text);
+          break;
+        case "output.transcript.stop":
+          if (users.delete(id) && !users.size) h.onSpeechStopped?.();
+          if (replies.delete(id) && !replies.size) {
+            h.onTextCompleted?.();
+            h.onAudioPlaybackStopped?.();
+            h.onConversationFinished?.();
+          }
+          break;
+        case "function_call": {
+          const { call_id, name } = event;
+          if (!call_id || !name || calls.has(call_id)) return;
+          calls.set(call_id, name);
+          await h.onToolCall?.(
+            { type: "response.function_call_arguments.done", call_id, name },
+            call_id,
+            JSON.stringify(event.arguments ?? {}),
+          );
+          break;
+        }
+        case "interaction.completed":
+        case "interaction.cancelled":
+          onEnd?.();
+          break;
+        case "interaction.status_update":
+          if (event.status === "failed")
+            throw new Error("Gemini Duplex session failed");
+          if (["completed", "cancelled"].includes(event.status)) onEnd?.();
+          break;
+        case "error":
+          throw new Error(event.error?.message ?? "Gemini Duplex error");
+      }
+    },
+    result(call_id: string, output: string) {
+      const name = calls.get(call_id);
+      if (!name) return;
+      calls.delete(call_id);
+      return {
+        event_type: "function_result",
+        call_id,
+        name,
+        is_error: false,
+        result: { output },
+      };
+    },
+    reset() {
+      if (users.size) handlers().onSpeechStopped?.();
+      if (replies.size) handlers().onAudioPlaybackStopped?.();
+      users.clear();
+      replies.clear();
+      calls.clear();
+    },
+  };
+}
+
+export function createDuplexPeer(
+  stream: MediaStream,
+  handlers: () => RealtimeSessionEventHandlers,
+  onAudio: (stream: MediaStream) => void,
+  onClose: (error?: unknown) => void,
+) {
+  const peer = new RTCPeerConnection();
+  const channel = peer.createDataChannel("events");
+
+  let closed = false;
+  const finish = (error?: unknown) => {
+    if (!closed) onClose(error);
+  };
+  const events = duplexEvents(handlers, finish);
+  peer.ontrack = ({ track }) => {
+    if (!closed) onAudio(new MediaStream([track]));
+  };
+  peer.onconnectionstatechange = () => {
+    if (peer.connectionState === "failed")
+      finish(new Error("Gemini Duplex connection failed"));
+  };
+  channel.onerror = () =>
+    finish(new Error("Gemini Duplex data channel failed"));
+  channel.onclose = () => finish();
+  channel.onmessage = ({ data }) => {
+    if (closed) return;
+    void events.receive(data).catch(finish);
+  };
+  stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
+  return {
+    async connect(config: unknown) {
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      const session = await fetch("/api/start/google/duplex", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
+      if (!session.ok)
+        throw new Error(
+          `Gemini Duplex session failed (HTTP ${session.status})`,
+        );
+      const { id, token } = await session.json();
+      if (closed) return;
+      const answer = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(id)}:webrtc?auth_token=${encodeURIComponent(token)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offer_sdp: peer.localDescription?.sdp }),
+          signal: AbortSignal.timeout(20000),
+        },
+      );
+      if (!answer.ok)
+        throw new Error(`Gemini Duplex WebRTC failed (HTTP ${answer.status})`);
+      const { answer_sdp } = await answer.json();
+      if (!closed)
+        await peer.setRemoteDescription({ type: "answer", sdp: answer_sdp });
+    },
+    isOpen: () => channel.readyState === "open",
+    sendResult(id: string, output: string) {
+      if (channel.readyState !== "open") return false;
+      const result = events.result(id, output);
+      if (!result) return false;
+      channel.send(JSON.stringify(result));
+      return true;
+    },
+    close() {
+      closed = true;
+      if (channel.readyState === "open")
+        channel.send(JSON.stringify({ event_type: "interaction.complete" }));
+      channel.close();
+      peer.close();
+      events.reset();
+    },
+  };
+}

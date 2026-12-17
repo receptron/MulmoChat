@@ -1,5 +1,6 @@
 /* global WebSocket, CloseEvent */
 
+import { createDuplexPeer } from "./googleDuplex";
 import { shallowRef } from "vue";
 import type { ToolCallMessage } from "./types";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../utils/toolConverter";
 import {
   DEFAULT_GOOGLE_LIVE_MODEL_ID,
+  DUPLEX_MODEL,
   GOOGLE_LIVE_MODELS,
 } from "../config/models";
 import { resolveVoice } from "../../server/utils/voices";
@@ -127,6 +129,8 @@ export function useGoogleLiveSession(
   // Set by the user's first transcribed words in a turn, cleared when the
   // model's turn starts (onSpeechStarted / onSpeechStopped).
   let userSpeaking = false;
+  let duplex: ReturnType<typeof createDuplexPeer> | null = null;
+  let remoteStream: MediaStream | null = null;
   const remoteAudioElement = shallowRef<HTMLAudioElement | null>(null);
 
   const googleLive: GoogleLiveState = {
@@ -357,6 +361,7 @@ export function useGoogleLiveSession(
   };
 
   const handleWebSocketClose = (event: CloseEvent) => {
+    if (googleLive.ws !== event.target) return;
     console.log(
       `WebSocket closed - Code: ${event.code}, Reason: ${event.reason}, Clean: ${event.wasClean}`,
     );
@@ -453,7 +458,7 @@ export function useGoogleLiveSession(
 
   const attachRemoteAudioElement = (audio: HTMLAudioElement | null) => {
     remoteAudioElement.value = audio;
-    // Google Live uses AudioStreamManager for playback, not HTML audio element
+    if (audio && remoteStream) audio.srcObject = remoteStream;
   };
 
   const setMute = (muted: boolean) => {
@@ -477,6 +482,14 @@ export function useGoogleLiveSession(
 
   const stopChat = () => {
     userSpeaking = false;
+    duplex?.close();
+    duplex = null;
+    if (remoteStream && remoteAudioElement.value)
+      remoteAudioElement.value.srcObject = null;
+    remoteStream = null;
+    processedToolCalls.clear();
+    pendingToolCalls.clear();
+    callNames.clear();
     if (googleLive.ws) {
       googleLive.ws.close();
       googleLive.ws = null;
@@ -503,9 +516,12 @@ export function useGoogleLiveSession(
     connecting.value = true;
 
     try {
-      // Fetch Google API key
-      const response = await fetch("/api/start", {
-        method: "GET",
+      const modelId =
+        options.getModelId?.({ startResponse: null }) ??
+        DEFAULT_GOOGLE_LIVE_MODEL_ID;
+      const response = await fetch("/api/start/google", {
+        method: "POST",
+        body: JSON.stringify({ model: modelId }),
         headers: {
           "Content-Type": "application/json",
         },
@@ -517,8 +533,8 @@ export function useGoogleLiveSession(
 
       startResponse.value = await response.json();
 
-      if (!startResponse.value?.googleApiKey) {
-        throw new Error("No Google API key received from server");
+      if (!startResponse.value?.hasGoogleApiKey) {
+        throw new Error("Set GEMINI_API_KEY on the server");
       }
 
       // Build instructions and tools
@@ -528,11 +544,8 @@ export function useGoogleLiveSession(
       const tools = options.buildTools({
         startResponse: startResponse.value,
       }) as OpenAITool[];
-      const modelId =
-        options.getModelId?.({
-          startResponse: startResponse.value,
-        }) ?? DEFAULT_GOOGLE_LIVE_MODEL_ID;
-
+      if (modelId !== DUPLEX_MODEL && !startResponse.value.googleApiKey)
+        throw new Error("Missing Gemini key");
       // Request microphone access FIRST (before WebSocket)
       googleLive.localStream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -542,6 +555,33 @@ export function useGoogleLiveSession(
           noiseSuppression: true,
         },
       });
+
+      if (modelId === DUPLEX_MODEL) {
+        const session = createDuplexPeer(
+          googleLive.localStream,
+          currentHandlers,
+          (stream) => {
+            remoteStream = stream;
+            if (remoteAudioElement.value)
+              remoteAudioElement.value.srcObject = stream;
+          },
+          (error) => {
+            stopChat();
+            if (error) currentHandlers().onError?.(error);
+          },
+        );
+        duplex = session;
+        await session.connect({
+          instructions,
+          voice: options.getVoiceId?.("google"),
+          tools: convertToGoogleToolFormat(tools).map((tool) => ({
+            type: "function",
+            ...tool,
+          })),
+        });
+        if (duplex === session) chatActive.value = true;
+        return;
+      }
 
       // Initialize audio stream manager
       googleLive.audioManager = new AudioStreamManager();
@@ -592,6 +632,7 @@ export function useGoogleLiveSession(
   };
 
   const sendUserMessage = async (text: string) => {
+    if (duplex) return false;
     if (
       !chatActive.value ||
       !googleLive.ws ||
@@ -618,6 +659,7 @@ export function useGoogleLiveSession(
   };
 
   const sendFunctionCallOutput = (callId: string, output: string) => {
+    if (duplex) return duplex.sendResult(callId, output);
     const functionName = callNames.get(callId) ?? "unknown";
     callNames.delete(callId);
 
@@ -645,6 +687,7 @@ export function useGoogleLiveSession(
   // The images as a user turn left open (turnComplete: false); the tool's
   // instructions, sent as a user message, complete it.
   const sendImagesToModel = (images: string[], caption: string) => {
+    if (duplex) return false;
     const parts: Array<Record<string, unknown>> = [{ text: caption }];
     for (const url of images) {
       const match = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(url);
@@ -660,7 +703,8 @@ export function useGoogleLiveSession(
     });
   };
 
-  const isDataChannelOpen = () => googleLive.ws?.readyState === WebSocket.OPEN;
+  const isDataChannelOpen = () =>
+    duplex?.isOpen() ?? googleLive.ws?.readyState === WebSocket.OPEN;
 
   return {
     chatActive,

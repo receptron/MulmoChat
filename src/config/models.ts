@@ -1,3 +1,5 @@
+import { DUPLEX_MODEL } from "../../server/utils/googleModels";
+export { DUPLEX_MODEL };
 import type { SessionTransportKind } from "../composables/useSessionTransport";
 import type { VoiceProvider } from "../../server/utils/voices";
 
@@ -56,6 +58,17 @@ export const GOOGLE_LIVE_MODELS: GoogleLiveModelOption[] = [
     label: "Gemini 3.8 Live Extended Thinking",
     description: "Deeper reasoning for complex requests, with higher latency",
     thinkingLevel: "high",
+  },
+  {
+    id: "gemini-live-1",
+    label: "Gemini Live 1",
+    description: "Multilingual voice with tool calling and typed messages.",
+  },
+  {
+    id: DUPLEX_MODEL,
+    label: "Gemini Live Duplex 1 (experimental)",
+    description:
+      "Simultaneous speech and listening. Optimized for English. Voice only, billed by duration.",
   },
 ];
 
