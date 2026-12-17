@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { resolveVoice } from "./voices.js";
 
@@ -7,13 +8,28 @@ import WebSocket from "ws";
 import { logger } from "./logger.js";
 import { cancelDetached, liveSocketUrl } from "./duplexCleanup.js";
 
+// Retry only cancellation of a known ID. Replaying creation after losing
+// the provider response could allocate a second billed interaction.
 export async function cancelDuplexSession(key: string, id: string) {
-  const confirmed = await cancelDetached(
+  for (const backoff of [0, 2000, 8000]) {
+    if (backoff) await delay(backoff);
+    try {
+      if (
+        await cancelDetached(
+          id,
+          new WebSocket(liveSocketUrl, { headers: { "x-goog-api-key": key } }),
+        )
+      )
+        return;
+    } catch {
+      // A socket can fail before it is ready for the cancellation request.
+    }
+  }
+  logger.warn("Gemini Duplex cancellation unconfirmed after three attempts", {
     id,
-    new WebSocket(liveSocketUrl, { headers: { "x-goog-api-key": key } }),
-  );
-  if (!confirmed) logger.warn("Gemini Duplex cancellation unconfirmed", { id });
+  });
 }
+
 export async function createDuplexSession(
   apiKey: string,
   instructions: string,
@@ -39,7 +55,7 @@ export async function createDuplexSession(
       );
     return response.json();
   };
-  const { id } = await post("", {
+  const created = await post("", {
     model: DUPLEX_MODEL,
     store: false,
     system_instruction: instructions,
@@ -47,7 +63,13 @@ export async function createDuplexSession(
       speech_config: [{ voice: resolveVoice("google", voice) }],
     },
     tools,
+  }).catch((error: unknown) => {
+    logger.warn(
+      "Gemini Duplex creation failed before an ID was received. No automatic retry.",
+    );
+    throw error;
   });
+  const id = created?.id;
   if (!id || typeof id !== "string") throw new Error("Missing interaction ID");
   try {
     const { auth_token } = await post(

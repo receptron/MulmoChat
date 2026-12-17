@@ -266,3 +266,14 @@ it("keeps cleanup armed across heartbeats until confirmed termination", async ()
   assert.equal(expired, 1);
   assert.equal(acceptDuplexReceipt(lost), false);
 });
+
+it("does not replay a creation request after losing Google's response", async (t) => {
+  const create = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("response lost");
+  });
+  await assert.rejects(
+    createDuplexSession("secret", "hello", "Puck", []),
+    /response lost/,
+  );
+  assert.equal(create.mock.callCount(), 1);
+});

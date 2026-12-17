@@ -31,7 +31,7 @@ const RENDERS_DIR = "renders";
 
 // The package's prompt tells the agent to read the PNG from disk.
 const RENDER_SHAPE_SCRIPT_PROMPT =
-  "Use renderShapeScript to CHECK a 3D model you wrote before presenting it: it renders the model to an image of four camera angles and shows you that image. Fix what you see and re-render. Pass `path` for a model presentShapeScript already saved (artifacts/shapes/...), or `script` for one you haven't saved. If it reports that no browser is available, say so and continue with presentShapeScript rather than retrying.";
+  "Use renderShapeScript to CHECK a 3D model you wrote before presenting it: it renders the model to an image of four camera angles and displays it to the user. If you receive the image, inspect it and re-render as needed. Otherwise ask the user for visual feedback. Pass `path` for a model presentShapeScript already saved (artifacts/shapes/...), or `script` for one you haven't saved. If it reports that no browser is available, say so and continue with presentShapeScript rather than retrying.";
 
 /** The tool definition the browser registers (GET /api/plugin-host-tools). */
 export const RENDER_SHAPE_SCRIPT: ToolDefinition = {
@@ -85,13 +85,13 @@ export async function renderShapeScript(
   return {
     message: result.message.replace(
       /Read that file to see the model\.$/,
-      "The image is attached for you to look at.",
+      "The render is displayed to the user. Only claim visual inspection if you received the image.",
     ),
     title: "ShapeScript render",
     data: { imageData, prompt: `ShapeScript render (${image.path})` },
     imagesForModel: [imageData],
     instructions:
-      "Look at the attached render. If the model is wrong, fix the script and render again; otherwise present it with presentShapeScript.",
+      "If you received the render, inspect it and fix any problems before presenting with presentShapeScript. If the image is unavailable, ask the user for visual feedback.",
     instructionsRequired: true,
   };
 }
