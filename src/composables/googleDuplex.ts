@@ -151,16 +151,26 @@ export function createDuplexPeer(
     return undefined;
   }
 
-  // Remember recent results so a replay after channel loss can be answered
-  // without executing a side-effecting tool again.
-  const recent = new Map<
+  // Keep results as long as their IDs are deduplicated. Clear both on stop
+  // so a replay never requires re-executing a side-effecting tool.
+  const results = new Map<
     string,
     { raw: string; via: RTCDataChannel | undefined }
   >();
+  const waiting = new Set<string>();
+  const connectingChannel = () =>
+    Array.from(channels).some(
+      (candidate) => candidate.readyState === "connecting",
+    );
   function deliver(id: string, raw: string) {
     const via = send(raw);
-    recent.set(id, { raw, via });
-    if (recent.size > 32) recent.delete(recent.keys().next().value!);
+    results.set(id, { raw, via });
+
+    if (!via && !openChannels().length && connectingChannel()) {
+      waiting.add(id);
+      return true;
+    }
+    waiting.delete(id);
     if (!via)
       handlers().onError?.(
         new Error("Could not send a completed tool result to Gemini Duplex."),
@@ -251,8 +261,16 @@ export function createDuplexPeer(
       finish(new Error("Gemini Duplex connection failed"));
   };
   // Mark the session active synchronously before dispatching any tools.
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const openingTimeout = 12000;
   let ready = false;
   const markReady = () => {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = undefined;
+    for (const id of waiting) {
+      const result = results.get(id);
+      if (result) deliver(id, result.raw);
+    }
     if (!ready && !closed) {
       ready = true;
       onReady?.();
@@ -278,8 +296,17 @@ export function createDuplexPeer(
         channel = other;
         return;
       }
-      if (closed) release();
-      else finish(error);
+      if (closed) return release();
+      // A second channel may open and disappear before the original
+      // connection has finished negotiating.
+      if (connectingChannel()) {
+        fallbackTimer ??= setTimeout(() => {
+          if (!openChannels().length)
+            finish(new Error("Gemini Duplex fallback channel timed out"));
+        }, openingTimeout);
+        return;
+      }
+      finish(error);
     };
     ch.onclose = () => detach();
     const discard = () => {
@@ -306,7 +333,7 @@ export function createDuplexPeer(
       channel = ch;
       markReady();
       if (event.event_type === "function_call" && event.call_id) {
-        const previous = recent.get(event.call_id);
+        const previous = results.get(event.call_id);
         if (previous) {
           if (
             !previous.via ||
@@ -365,7 +392,7 @@ export function createDuplexPeer(
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(
             () => reject(new Error("Gemini Duplex data channel timed out")),
-            12000,
+            openingTimeout,
           );
           finishOpening = () => {
             clearTimeout(timer);
@@ -389,9 +416,11 @@ export function createDuplexPeer(
       if (closed) return;
       closed = true;
       clearTimeout(heartbeat);
+      clearTimeout(fallbackTimer);
       finishOpening?.();
       events.reset();
-      recent.clear();
+      results.clear();
+      waiting.clear();
       if (
         !confirmed &&
         send(JSON.stringify({ event_type: "interaction.complete" }))

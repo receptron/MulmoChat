@@ -109,6 +109,7 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   let closed = false;
   let activated = false;
   const channel = {
+    onopen: () => {},
     onmessage: (_event: { data: string }) => {},
     readyState: "open",
     send: (raw: string) => sent.push(JSON.parse(raw).event_type),
@@ -143,6 +144,15 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     async setLocalDescription() {}
     async setRemoteDescription(answer: unknown) {
       assert.deepEqual(answer, { type: "answer", sdp: "remote" });
+      channel.readyState = "connecting";
+      const early = { ...remote };
+      incoming!({ channel: early });
+      early.readyState = "closed";
+      early.onclose();
+      setTimeout(() => {
+        channel.readyState = "open";
+        channel.onopen();
+      }, 0);
     }
     close() {
       closed = true;
@@ -188,7 +198,8 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
       },
     }),
     () => {},
-    () => {},
+    () =>
+      assert.fail("A connecting fallback must survive early remote closure"),
     () => {
       activated = true;
     },
@@ -227,6 +238,11 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
       data: new TextEncoder().encode(JSON.stringify({ ...call, call_id: id }))
         .buffer,
     });
+  // The first call must remain replayable even after many later calls.
+  for (let i = 0; i < 33; i++) {
+    emitRemote("later-" + i);
+    assert.ok(peer.sendResult("later-" + i, "ok"));
+  }
   emitRemote("slow");
   remote.readyState = "closing";
   assert.equal(peer.isOpen(), true);
@@ -235,9 +251,31 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   // A replay of the original result on the surviving channel needs no new execution.
   channel.onmessage({ data: JSON.stringify(call) });
   assert.deepEqual(sent.splice(0), ["function_result"]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 35);
+  // A tool finishes between losing the last open channel and opening a replacement.
+  channel.onmessage({ data: JSON.stringify({ ...call, call_id: "between" }) });
+  const replacement = { ...remote, readyState: "connecting", onopen: () => {} };
+  incoming!({ channel: replacement });
+  channel.readyState = "closing";
   remote.readyState = "closed";
   remote.onclose();
+  assert.equal(peer.sendResult("between", "delayed"), true);
+  assert.equal(sent.length, 0);
+  const before = replies.length;
+  replacement.readyState = "open";
+  replacement.onopen();
+  assert.equal(replies.length, before + 1);
+  assert.equal((replies.at(-1) as { call_id: string }).call_id, "between");
+  const finalChannel = {
+    ...remote,
+    ...channel,
+    label: "events",
+    readyState: "open",
+    onmessage: (_event: { data: ArrayBuffer }) => {},
+  };
+  incoming!({ channel: finalChannel });
+  replacement.readyState = "closed";
+  replacement.onclose();
   const invalid = {
     ...remote,
     readyState: "open",
@@ -252,10 +290,12 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   peer.close();
   assert.deepEqual(sent, ["interaction.complete"]);
   assert.equal(closed, false);
-  channel.onmessage({
-    data: JSON.stringify({ event_type: "interaction.completed" }),
+  finalChannel.onmessage({
+    data: new TextEncoder().encode(
+      JSON.stringify({ event_type: "interaction.completed" }),
+    ).buffer,
   });
-  assert.deepEqual(sent, ["interaction.complete", "closed"]);
+  assert.deepEqual(sent, ["interaction.complete", "closed", "closed"]);
   assert.ok(closed);
 });
 
