@@ -1,4 +1,4 @@
-import { useToolCalls } from "./useToolCalls";
+import { reconcileLateResult, useToolCalls } from "./useToolCalls";
 import { ref, type Ref } from "vue";
 import type {
   ToolContext,
@@ -302,20 +302,17 @@ export function useToolResults(
       const executed = await options.toolExecute(context, msg.name, args);
       ended = true;
       const last = finish();
-      if (!current()) {
-        // Preserve finished work in the original list without selecting it,
-        // resuming a sequence or sending it to a different conversation.
-        if (
-          !executed.updating &&
-          !executed.sequence &&
-          !executed.cancelled &&
-          executed.data !== undefined &&
-          originalResults === toolResults.value &&
-          !originalResults.some((item) => item.uuid === executed.uuid)
-        )
-          originalResults.push(executed);
+      const localOutcome = () => {
+        if (originalResults === toolResults.value)
+          reconcileLateResult(
+            originalResults,
+            selectedResult,
+            context.currentResult,
+            executed,
+          );
         return { result: executed };
-      }
+      };
+      if (!current()) return localOutcome();
       // A step of a sequence (a slide, a story panel) is shown, and goes back
       // to the model, when the model has finished talking about the step
       // before. The model asks for the next step at the end of its reply,
@@ -333,11 +330,11 @@ export function useToolResults(
         !executed.sequence.waitsForUser &&
         !executed.cancelled
       ) {
-        // Stopped while it waited: not shown after Stop, and there is no
-        // session to send it to.
-        if ((await options.waitForSpeechEnd?.()) === false) return undefined;
+        // Keep the completed card in history without resuming the sequence.
+        if ((await options.waitForSpeechEnd?.()) === false)
+          return localOutcome();
       }
-      if (!current()) return { result: executed };
+      if (!current()) return localOutcome();
       const replaced = options.onResult?.(executed, startedAt);
       const result = replaced
         ? { ...executed, instructions: replaced }

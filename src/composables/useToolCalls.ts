@@ -1,3 +1,4 @@
+import type { ToolResult } from "gui-chat-protocol/vue";
 import { watch, type Ref } from "vue";
 
 // Text sessions can reuse their startResponse. Reset synchronously even
@@ -32,4 +33,26 @@ export function useToolCalls(
       },
     };
   };
+}
+
+// Preserve locally completed work after a transport change. Only replace the
+// exact card captured at dispatch, never a newer card with the same UUID.
+export function reconcileLateResult(
+  results: ToolResult[],
+  selected: Ref<ToolResult | null>,
+  previous: ToolResult | null | undefined,
+  result: ToolResult,
+) {
+  if (result.cancelled || result.data === undefined) return;
+  const index = results.findIndex((card) => card.uuid === result.uuid);
+  if (result.updating && previous) {
+    if (
+      index < 0 ||
+      results[index] !== previous ||
+      previous.toolName !== result.toolName
+    )
+      return;
+    results[index] = result;
+    if (selected.value === previous) selected.value = result;
+  } else if (index < 0) results.push(result);
 }

@@ -1,7 +1,10 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { ref } from "vue";
-import { useToolCalls } from "../src/composables/useToolCalls";
+import { shallowRef, ref } from "vue";
+import {
+  reconcileLateResult,
+  useToolCalls,
+} from "../src/composables/useToolCalls";
 
 it("isolates tool batches across same-tick text restarts and transport switches", () => {
   const active = ref(true);
@@ -24,4 +27,29 @@ it("isolates tool batches across same-tick text restarts and transport switches"
   old.finish();
   assert.equal(voice.idle(), false);
   assert.ok(voice.finish());
+});
+
+it("reconciles a late update without duplicating, reselecting or reverting a newer card", () => {
+  const original = {
+    uuid: "a",
+    toolName: "draw",
+    message: "original",
+    data: 1,
+  };
+  const update = { ...original, updating: true, data: 2 };
+  const other = { ...original, uuid: "b" };
+  const selected = shallowRef(other);
+  const cards = [original, other];
+  reconcileLateResult(cards, selected, original, update);
+  assert.deepEqual(cards, [update, other]);
+  assert.equal(selected.value, other);
+  reconcileLateResult(cards, selected, original, { ...update, data: 3 });
+  assert.equal(cards[0], update);
+  selected.value = update;
+  const latest = { ...update, data: 4 };
+  reconcileLateResult(cards, selected, update, latest);
+  assert.equal(selected.value, latest);
+  const empty: typeof cards = [];
+  reconcileLateResult(empty, selected, original, update);
+  assert.equal(empty.length, 0);
 });
