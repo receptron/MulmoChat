@@ -14,6 +14,7 @@ export function duplexEvents(
   const users = new Set<string>();
   const replies = new Set<string>();
   const calls = new Map<string, string>();
+  const seen = new Set<string>();
   return {
     async receive(raw: string) {
       const event = JSON.parse(raw);
@@ -51,7 +52,8 @@ export function duplexEvents(
           break;
         case "function_call": {
           const { call_id, name } = event;
-          if (!call_id || !name || calls.has(call_id)) return;
+          if (!call_id || !name || seen.has(call_id)) return;
+          seen.add(call_id);
           calls.set(call_id, name);
           await h.onToolCall?.(
             { type: "response.function_call_arguments.done", call_id, name },
@@ -91,6 +93,7 @@ export function duplexEvents(
       users.clear();
       replies.clear();
       calls.clear();
+      seen.clear();
     },
   };
 }
@@ -103,7 +106,8 @@ export function createDuplexPeer(
   onReady?: () => void,
 ) {
   const peer = new RTCPeerConnection();
-  const channel = peer.createDataChannel("events");
+  const channels = new Set<RTCDataChannel>();
+  let channel = peer.createDataChannel("events");
 
   let closed = false;
   let finishOpening: (() => void) | undefined;
@@ -149,7 +153,8 @@ export function createDuplexPeer(
     if (released) return;
     released = true;
     clearTimeout(closingTimer);
-    channel.close();
+    for (const ch of channels) ch.close();
+    channels.clear();
     peer.close();
     if (confirmed) notifyEnd();
     else if (credentials) void recover(credentials);
@@ -186,9 +191,6 @@ export function createDuplexPeer(
     if (peer.connectionState === "failed")
       finish(new Error("Gemini Duplex connection failed"));
   };
-  channel.onerror = () =>
-    finish(new Error("Gemini Duplex data channel failed"));
-  channel.onclose = () => (closed ? release() : finish());
   // Mark the session active synchronously before dispatching any tools.
   let ready = false;
   const markReady = () => {
@@ -198,21 +200,58 @@ export function createDuplexPeer(
     }
     finishOpening?.();
   };
-  channel.onopen = markReady;
-  channel.onmessage = ({ data }) => {
-    if (closed) {
-      try {
-        if (ended(JSON.parse(data))) {
-          confirmed = true;
+  // Google can open its own events channel in addition to the one in
+  // our offer. Audio works even if all events arrive on that second channel.
+  const attach = (ch: RTCDataChannel) => {
+    if (channels.has(ch)) return;
+    channels.add(ch);
+    ch.binaryType = "arraybuffer";
+    ch.onopen = () => {
+      if (!closed && channels.has(ch)) {
+        channel = ch;
+        markReady();
+      }
+    };
+    const detach = (error?: Error) => {
+      if (!channels.delete(ch) || released) return;
+      const other = Array.from(channels).find((c) => c.readyState === "open");
+      if (other) {
+        channel = other;
+        return;
+      }
+      if (closed) release();
+      else finish(error);
+    };
+    ch.onclose = () => detach();
+    ch.onerror = () => detach(new Error("Gemini Duplex data channel failed"));
+    ch.onmessage = ({ data: payload }) => {
+      if (released || !channels.has(ch)) return;
+      const data =
+        typeof payload === "string"
+          ? payload
+          : new TextDecoder().decode(payload);
+      if (closed) {
+        try {
+          if (ended(JSON.parse(data))) {
+            confirmed = true;
+            release();
+          }
+        } catch {
           release();
         }
-      } catch {
-        release();
+        return;
       }
-      return;
-    }
-    markReady();
-    void events.receive(data).catch(finish);
+      channel = ch;
+      markReady();
+      void events.receive(data).catch(finish);
+    };
+    if (ch.readyState === "open" && !closed) channel = ch;
+  };
+  attach(channel);
+  peer.ondatachannel = ({ channel: incoming }) => {
+    if (closed || (incoming.label && incoming.label !== "events")) return;
+    attach(incoming);
+    if (incoming.readyState === "open") markReady();
   };
   stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
   return {

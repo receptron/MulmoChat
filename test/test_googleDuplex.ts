@@ -120,7 +120,19 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
       sent.push("closed");
     },
   };
+  const remote = {
+    label: "events",
+    readyState: "open",
+    onmessage: (_event: { data: ArrayBuffer }) => {},
+    onclose: () => {},
+    send: (raw: string) => sent.push(JSON.parse(raw).event_type),
+    close: () => {},
+  };
+  let incoming: (event: { channel: typeof remote }) => void;
   class Peer {
+    set ondatachannel(handler: typeof incoming) {
+      incoming = handler;
+    }
     localDescription = { sdp: "offer" };
     createDataChannel(label: string) {
       assert.equal(label, "events");
@@ -171,9 +183,14 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     assert.deepEqual(JSON.parse(String(init.body)), { offer_sdp: "offer" });
     return Response.json({ answer_sdp: "remote" });
   });
+  const calls: string[] = [];
   const peer = createDuplexPeer(
     { getAudioTracks: () => ["mic"] } as unknown as MediaStream,
-    () => ({}),
+    () => ({
+      onToolCall: (msg, id, args) => {
+        calls.push(JSON.stringify([msg.name, id, args]));
+      },
+    }),
     () => {},
     () => {},
     () => {
@@ -181,6 +198,36 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     },
   );
   await peer.connect({});
+  assert.equal(peer.isOpen(), true);
+  // Google opens its own channel and delivers UTF-8 JSON as ArrayBuffer.
+  const replies: unknown[] = [];
+  remote.send = (raw) => replies.push(JSON.parse(raw));
+  incoming!({ channel: remote });
+  const call = {
+    event_type: "function_call",
+    name: "get_weather",
+    call_id: "orch_test",
+    arguments: { city: "東京" },
+  };
+  remote.onmessage({
+    data: new TextEncoder().encode(JSON.stringify(call)).buffer,
+  });
+  assert.equal(peer.sendResult(call.call_id, "sunny"), true);
+  channel.onmessage({ data: JSON.stringify(call) });
+  assert.deepEqual(calls, [
+    JSON.stringify([call.name, call.call_id, JSON.stringify(call.arguments)]),
+  ]);
+  assert.deepEqual(replies, [
+    {
+      event_type: "function_result",
+      call_id: call.call_id,
+      name: call.name,
+      is_error: false,
+      result: { output: "sunny" },
+    },
+  ]);
+  remote.readyState = "closed";
+  remote.onclose();
   assert.equal(peer.isOpen(), true);
   peer.close();
   assert.deepEqual(sent, ["interaction.complete"]);
