@@ -277,3 +277,16 @@ it("does not replay a creation request after losing Google's response", async (t
   );
   assert.equal(create.mock.callCount(), 1);
 });
+
+it("only shares Maps credentials with local Google clients, including through Vite", async () => {
+  const { localGoogleClient } = await import("../server/utils/trustedOrigin");
+  const local = (remoteAddress: string, client?: string) =>
+    localGoogleClient({
+      socket: { remoteAddress },
+      get: () => client,
+    } as unknown as import("express").Request);
+  assert.ok(local("::1"));
+  assert.ok(local("127.0.0.1", "::ffff:127.0.0.1"));
+  assert.equal(local("192.0.2.1", "127.0.0.1"), false);
+  assert.equal(local("::1", "192.0.2.1"), false);
+});

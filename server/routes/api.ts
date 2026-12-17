@@ -18,6 +18,7 @@ import {
 } from "../utils/elevenLabsRealtime.js";
 import {
   localClientOnly,
+  localGoogleClient,
   requireTrustedOrigin,
 } from "../utils/trustedOrigin.js";
 import OpenAI from "openai";
@@ -183,6 +184,9 @@ router.post(
     res.json({
       ...startFlags(),
       ephemeralKey: "",
+      googleMapKey: localGoogleClient(req)
+        ? process.env.GOOGLE_MAP_API_KEY
+        : undefined,
       googleApiKey:
         req.body?.model === DUPLEX_MODEL
           ? undefined

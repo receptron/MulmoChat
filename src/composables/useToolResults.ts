@@ -98,6 +98,8 @@ export function useToolResults(
   options: UseToolResultsOptions,
 ): UseToolResultsReturn {
   const toolResults = ref<ToolResult[]>([]);
+  // Views update a reactive card in place, preserving both UUID and identity.
+  const edits = new WeakMap<ToolResult, number>();
   const selectedResult = ref<ToolResult | null>(null);
   // This tab's conversation, for gui-chat-protocol's
   // ToolContext.conversationId: tools that run on the server keep their
@@ -299,11 +301,16 @@ export function useToolResults(
         options.sendInstructions(plugin.waitingMessage);
       }
 
+      const previous = context.currentResult;
+      const version = previous && edits.get(previous);
       const executed = await options.toolExecute(context, msg.name, args);
       ended = true;
       const last = finish();
       const localOutcome = () => {
-        if (originalResults === toolResults.value)
+        if (
+          originalResults === toolResults.value &&
+          (!executed.updating || !previous || edits.get(previous) === version)
+        )
           reconcileLateResult(
             originalResults,
             selectedResult,
@@ -440,7 +447,9 @@ export function useToolResults(
     );
     if (index !== -1) {
       // Update properties instead of replacing to maintain object reference
-      Object.assign(toolResults.value[index], updatedResult);
+      const card = toolResults.value[index];
+      edits.set(card, (edits.get(card) ?? 0) + 1);
+      Object.assign(card, updatedResult);
     }
     if (selectedResult.value?.uuid === updatedResult.uuid) {
       // Update properties of selectedResult instead of replacing it
