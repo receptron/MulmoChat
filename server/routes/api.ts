@@ -1,3 +1,10 @@
+import {
+  acceptDuplexReceipt,
+  awaitDuplexReceipt,
+  cancelDuplexSession,
+  createDuplexSession,
+} from "../utils/googleDuplex.js";
+import { DUPLEX_MODEL } from "../utils/googleModels.js";
 import express, { Request, Response, Router } from "express";
 import dotenv from "dotenv";
 import { puppeteerCrawlerAgent } from "mulmocast";
@@ -11,6 +18,7 @@ import {
 } from "../utils/elevenLabsRealtime.js";
 import {
   localClientOnly,
+  localGoogleClient,
   requireTrustedOrigin,
 } from "../utils/trustedOrigin.js";
 import OpenAI from "openai";
@@ -146,6 +154,95 @@ const startFlags = () => ({
   hasXaiApiKey: !!process.env.XAI_API_KEY,
   hasTypesafeApiKey: !!process.env.TYPESAFE_API_KEY?.trim(),
 });
+
+const googleClient = localClientOnly(
+  "Gemini Live is",
+  "MULMOCHAT_ALLOW_REMOTE_GOOGLE_LIVE",
+);
+
+router.post(
+  "/start/google/duplex/receipt",
+  googleClient,
+  requireTrustedOrigin,
+  (req: Request, res: Response) => {
+    res.sendStatus(
+      acceptDuplexReceipt(req.body?.receipt, req.body?.completed === true)
+        ? 204
+        : 410,
+    );
+  },
+);
+
+// Gemini starts independently of OpenAI. Only BidiGenerateContent needs
+// the browser to have the long-lived key.
+router.post(
+  "/start/google",
+  googleClient,
+  requireTrustedOrigin,
+  (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    res.json({
+      ...startFlags(),
+      ephemeralKey: "",
+      googleMapKey: localGoogleClient(req)
+        ? process.env.GOOGLE_MAP_API_KEY
+        : undefined,
+      googleApiKey:
+        req.body?.model === DUPLEX_MODEL
+          ? undefined
+          : process.env.GEMINI_API_KEY,
+    } satisfies StartApiResponse);
+  },
+);
+
+router.post(
+  "/start/google/duplex",
+  googleClient,
+  requireTrustedOrigin,
+  async (req: Request, res: Response) => {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key)
+      return sendApiError(
+        res,
+        req,
+        500,
+        "GEMINI_API_KEY environment variable not set",
+      );
+    const { instructions, voice, tools } = req.body ?? {};
+    if (
+      typeof instructions !== "string" ||
+      !Array.isArray(tools) ||
+      tools.some(
+        (tool) => tool?.type !== "function" || typeof tool.name !== "string",
+      )
+    ) {
+      return sendApiError(res, req, 400, "Invalid Gemini Duplex configuration");
+    }
+    try {
+      res.set("Cache-Control", "no-store");
+      const session = await createDuplexSession(
+        key,
+        instructions,
+        voice,
+        tools,
+      );
+      const cleanup = () => {
+        void cancelDuplexSession(key, session.id);
+      };
+      if (res.destroyed) return cleanup();
+      const receipt = awaitDuplexReceipt(cleanup);
+      res.json({ ...session, receipt });
+    } catch (error) {
+      sendApiError(
+        res,
+        req,
+        502,
+        "Failed to start Gemini Duplex",
+        error instanceof Error ? error.message : "Unknown error",
+      );
+    }
+  },
+);
 
 // ElevenLabs voice start. Unlike /start (CLAUDE.md, "Known gap"), it takes
 // requests only from this machine and from no other site, as a new route

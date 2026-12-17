@@ -1,3 +1,4 @@
+import { reconcileLateResult, useToolCalls } from "./useToolCalls";
 import { ref, type Ref } from "vue";
 import type {
   ToolContext,
@@ -31,13 +32,19 @@ import { getImagesForModel } from "../tools";
 const PLUGINS_WITH_SET_CONFIG = ["setImageStyle"];
 
 interface UseToolResultsOptions {
+  chatActive: Ref<boolean>;
+  transportKind: Ref<string>;
   toolExecute: ToolExecuteFn;
   getToolPlugin: GetToolPluginFn;
   suppressInstructions: Ref<boolean>;
   userPreferences: Ref<UserPreferencesState>;
   sleep: (milliseconds: number) => Promise<void>;
   sendInstructions: UseRealtimeSessionReturn["sendInstructions"];
-  sendFunctionCallOutput: (callId: string, output: string) => boolean;
+  sendFunctionCallOutput: (
+    callId: string,
+    output: string,
+    isError?: boolean,
+  ) => boolean;
   sendImagesToModel: (images: string[], caption: string) => boolean;
   conversationActive: Ref<boolean>;
   isDataChannelOpen: () => boolean;
@@ -91,6 +98,8 @@ export function useToolResults(
   options: UseToolResultsOptions,
 ): UseToolResultsReturn {
   const toolResults = ref<ToolResult[]>([]);
+  // Views update a reactive card in place, preserving both UUID and identity.
+  const edits = new WeakMap<ToolResult, number>();
   const selectedResult = ref<ToolResult | null>(null);
   // This tab's conversation, for gui-chat-protocol's
   // ToolContext.conversationId: tools that run on the server keep their
@@ -146,6 +155,7 @@ export function useToolResults(
     pluginName: string,
     plugin: ReturnType<GetToolPluginFn> | undefined,
     result: ToolResult,
+    current: () => boolean,
   ): Promise<boolean> => {
     if (!shouldSendInstructions(result)) {
       return false;
@@ -159,6 +169,7 @@ export function useToolResults(
     const delay = plugin?.delayAfterExecution;
     if (delay) {
       await options.sleep(delay);
+      if (!current()) return false;
     }
     console.log(`INS:${pluginName}\n${instructions}`);
     options.sendInstructions(instructions, result.instructionsRequired);
@@ -172,25 +183,24 @@ export function useToolResults(
   // late ones came after slide 1 was up, and the model explained it again
   // and stopped. So the waiting message goes with the first call, and the
   // instructions with the last to finish.
-  const running = new Map<string, number>();
-  const callStarted = (name: string) => {
-    const before = running.get(name) ?? 0;
-    running.set(name, before + 1);
-    return before === 0;
-  };
-  const callEnded = (name: string) => {
-    const left = (running.get(name) ?? 1) - 1;
-    if (left > 0) running.set(name, left);
-    else running.delete(name);
-    return left === 0;
-  };
+  const beginCall = useToolCalls(
+    options.chatActive,
+    options.transportKind,
+    () => {
+      isGeneratingImage.value = false;
+      generatingMessage.value = "";
+    },
+  );
 
   const handleToolCall = async ({
     msg,
     rawArgs,
   }: HandleToolCallArgs): Promise<ToolCallOutcome> => {
+    // A tool can outlive the transport which requested it.
+    const { first, current, finish, idle } = beginCall(msg.name);
+    const originalResults = toolResults.value;
     const startedAt = Date.now();
-    const first = callStarted(msg.name);
+
     let ended = false;
     try {
       const args = typeof rawArgs === "string" ? JSON.parse(rawArgs) : rawArgs;
@@ -291,9 +301,25 @@ export function useToolResults(
         options.sendInstructions(plugin.waitingMessage);
       }
 
+      const previous = context.currentResult;
+      const version = previous && edits.get(previous);
       const executed = await options.toolExecute(context, msg.name, args);
       ended = true;
-      const last = callEnded(msg.name);
+      const last = finish();
+      const localOutcome = () => {
+        if (
+          originalResults === toolResults.value &&
+          (!executed.updating || !previous || edits.get(previous) === version)
+        )
+          reconcileLateResult(
+            originalResults,
+            selectedResult,
+            context.currentResult,
+            executed,
+          );
+        return { result: executed };
+      };
+      if (!current()) return localOutcome();
       // A step of a sequence (a slide, a story panel) is shown, and goes back
       // to the model, when the model has finished talking about the step
       // before. The model asks for the next step at the end of its reply,
@@ -311,10 +337,11 @@ export function useToolResults(
         !executed.sequence.waitsForUser &&
         !executed.cancelled
       ) {
-        // Stopped while it waited: not shown after Stop, and there is no
-        // session to send it to.
-        if ((await options.waitForSpeechEnd?.()) === false) return undefined;
+        // Keep the completed card in history without resuming the sequence.
+        if ((await options.waitForSpeechEnd?.()) === false)
+          return localOutcome();
       }
+      if (!current()) return localOutcome();
       const replaced = options.onResult?.(executed, startedAt);
       const result = replaced
         ? { ...executed, instructions: replaced }
@@ -357,10 +384,11 @@ export function useToolResults(
       // (see `running`); required ones (a slideshow's step) always go.
       const instructed =
         (last || result.instructionsRequired) &&
-        (await maybeSendInstructions(result.toolName, plugin, result));
+        (await maybeSendInstructions(result.toolName, plugin, result, current));
       // The model needs a turn to look at the images. Instructions start one
       // (Realtime response.create, the Live turn's completion); without them,
       // ask for it here.
+      if (!current()) return { result };
       if (imagesSent && !instructed) {
         options.sendInstructions(
           `Look at the image ${result.toolName} returned.`,
@@ -369,7 +397,7 @@ export function useToolResults(
         msg.call_id &&
         !result.instructions &&
         !imagesSent &&
-        running.size === 0 &&
+        idle() &&
         !result.cancelled &&
         !options.answersToolOutputs()
       ) {
@@ -386,8 +414,14 @@ export function useToolResults(
       return { result };
     } catch (e) {
       const errorMessage = `Tool execution failed: ${e}`;
+      if (!current()) return { error: errorMessage };
       console.error(`MSG: ${errorMessage}`);
-      sendFunctionOutput(msg.call_id, errorMessage);
+      if (msg.call_id)
+        options.sendFunctionCallOutput(
+          msg.call_id,
+          JSON.stringify(errorMessage),
+          true,
+        );
 
       // Instruct the LLM about the error
       const retryInstruction = `The previous tool call for "${msg.name}" failed with error: ${e}. Please analyze the error and try an appropriate solution.`;
@@ -395,9 +429,11 @@ export function useToolResults(
       options.sendInstructions(retryInstruction);
       return { error: errorMessage };
     } finally {
-      if (!ended) callEnded(msg.name);
-      isGeneratingImage.value = false;
-      generatingMessage.value = "";
+      if (!ended) finish();
+      if (current() && idle()) {
+        isGeneratingImage.value = false;
+        generatingMessage.value = "";
+      }
     }
   };
 
@@ -411,7 +447,9 @@ export function useToolResults(
     );
     if (index !== -1) {
       // Update properties instead of replacing to maintain object reference
-      Object.assign(toolResults.value[index], updatedResult);
+      const card = toolResults.value[index];
+      edits.set(card, (edits.get(card) ?? 0) + 1);
+      Object.assign(card, updatedResult);
     }
     if (selectedResult.value?.uuid === updatedResult.uuid) {
       // Update properties of selectedResult instead of replacing it

@@ -72,6 +72,15 @@ const isLoopbackAddress = (address: string | undefined): boolean =>
     /^127\.\d+\.\d+\.\d+$/.test(address) ||
     /^::ffff:127\.\d+\.\d+\.\d+$/.test(address));
 
+// A proxy may narrow locality but can never make a remote socket local.
+export function localGoogleClient(req: Request) {
+  const client = req.get("x-mulmo-vite-client");
+  return (
+    isLoopbackAddress(req.socket.remoteAddress) &&
+    (client === undefined || isLoopbackAddress(client))
+  );
+}
+
 /**
  * Only accept connections from this machine. The server listens on all
  * interfaces, and these routes have no authentication, so without this any
@@ -81,18 +90,20 @@ const isLoopbackAddress = (address: string | undefined): boolean =>
  * ("Plugin calls are").
  */
 export const localClientOnly =
-  (what: string) =>
+  (what: string, remoteFlag = "MULMOCHAT_ALLOW_REMOTE_PLUGINS") =>
   (req: Request, res: Response, next: NextFunction): void => {
     if (
-      process.env.MULMOCHAT_ALLOW_REMOTE_PLUGINS !== "true" &&
-      !isLoopbackAddress(req.socket.remoteAddress)
+      process.env[remoteFlag] !== "true" &&
+      !(remoteFlag === "MULMOCHAT_ALLOW_REMOTE_GOOGLE_LIVE"
+        ? localGoogleClient(req)
+        : isLoopbackAddress(req.socket.remoteAddress))
     ) {
       sendApiError(
         res,
         req,
         403,
         `${what} only accepted from this machine`,
-        "Set MULMOCHAT_ALLOW_REMOTE_PLUGINS=true to accept other machines.",
+        `Set ${remoteFlag}=true to accept other machines.`,
       );
       return;
     }

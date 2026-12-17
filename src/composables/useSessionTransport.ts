@@ -113,8 +113,11 @@ export function useSessionTransport(
     stopChatFor: (kind: SessionTransportKind) => sessionFor(kind).stopChat(),
     sendUserMessage: (text: string) =>
       activeSession.value.sendUserMessage(text),
-    sendFunctionCallOutput: (callId: string, output: string) =>
-      activeSession.value.sendFunctionCallOutput(callId, output),
+    sendFunctionCallOutput: (
+      callId: string,
+      output: string,
+      isError?: boolean,
+    ) => activeSession.value.sendFunctionCallOutput(callId, output, isError),
     sendInstructions: (instructions: string, required?: boolean) =>
       activeSession.value.sendInstructions(instructions, required),
     sendImagesToModel: (images: string[], caption: string) =>

@@ -146,7 +146,14 @@
       </div>
     </div>
 
-    <div class="space-y-2 flex-shrink-0">
+    <p
+      v-if="isGoogleLive && modelId === DUPLEX_MODEL"
+      class="text-sm text-gray-600"
+    >
+      Duplex uses voice input only. Stop the session when finished to end
+      duration billing.
+    </p>
+    <div v-else class="space-y-2 flex-shrink-0">
       <div class="flex gap-2 w-full">
         <button
           @click="triggerFileUpload"
@@ -324,8 +331,10 @@
                 </option>
               </select>
               <p class="text-xs text-gray-500 mt-1">
-                Chooses the Google Gemini model used for real-time
-                conversations.
+                {{
+                  GOOGLE_LIVE_MODELS.find((model) => model.id === modelId)
+                    ?.description
+                }}
               </p>
             </div>
 
@@ -698,6 +707,7 @@ import {
   REALTIME_MODELS,
   LIVE_VOICE_MODELS,
   GOOGLE_LIVE_MODELS,
+  DUPLEX_MODEL,
   GROK_VOICE_MODELS,
   ELEVENLABS_VOICE_MODELS,
   VOICE_PROVIDER_FOR_KIND,

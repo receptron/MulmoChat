@@ -42,7 +42,7 @@
     <!-- With the microphone muted, the user types to the model instead: the
          box takes the state and status lines' place, in the same row. -->
     <form
-      v-if="chatActive && isMuted"
+      v-if="chatActive && isMuted && !voiceOnly"
       class="flex-1 min-w-40 flex items-center gap-2 sm:gap-3"
       @submit.prevent="send"
     >
@@ -89,7 +89,9 @@
           data-testid="busy"
           >autorenew</span
         >
-        <span class="truncate">{{ state }}</span>
+        <span class="truncate">{{
+          voiceOnly && isMuted ? "Muted · Duplex uses voice input only" : state
+        }}</span>
       </div>
       <div
         class="text-base sm:text-lg text-slate-400 truncate"
@@ -170,6 +172,7 @@ const props = defineProps<{
   /** False for a text model: this mode has no text entry. */
   canConnect: boolean;
   isMuted: boolean;
+  voiceOnly: boolean;
   supportsAudioInput: boolean;
   /** What is happening now: connecting, listening, responding. */
   state: string;
@@ -210,7 +213,7 @@ function holdWhileComposing(event: KeyboardEvent): void {
 // The box takes the focus when it appears: the user just muted, or the bar
 // appeared (the visual mode turned on) with the microphone already muted.
 watch(
-  () => props.chatActive && props.isMuted,
+  () => props.chatActive && props.isMuted && !props.voiceOnly,
   async (shown) => {
     if (!shown) return;
     await nextTick();
