@@ -81,11 +81,14 @@ const isLoopbackAddress = (address: string | undefined): boolean =>
  * ("Plugin calls are").
  */
 export const localClientOnly =
-  (what: string) =>
+  (what: string, checkViteClient = false) =>
   (req: Request, res: Response, next: NextFunction): void => {
     if (
       process.env.MULMOCHAT_ALLOW_REMOTE_PLUGINS !== "true" &&
-      !isLoopbackAddress(req.socket.remoteAddress)
+      (!isLoopbackAddress(req.socket.remoteAddress) ||
+        (checkViteClient &&
+          req.get("x-mulmo-vite-client") !== undefined &&
+          !isLoopbackAddress(req.get("x-mulmo-vite-client"))))
     ) {
       sendApiError(
         res,

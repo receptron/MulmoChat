@@ -1,3 +1,5 @@
+import { cancelDetached } from "../server/utils/duplexCleanup";
+import { useGoogleLiveSession } from "../src/composables/useGoogleLiveSession";
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -75,7 +77,7 @@ it("matches overlapping tool results by call ID", async () => {
     is_error: false,
   });
   assert.equal(events.result("b", "duplicate"), undefined);
-  assert.equal(events.result("a", "ok")?.name, "lookupa");
+  assert.equal(events.result("a", "failed", true)?.is_error, true);
 });
 
 it("creates a non-stored Duplex interaction and returns only scoped credentials", async (t) => {
@@ -106,6 +108,7 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   const sent: string[] = [];
   let closed = false;
   const channel = {
+    onmessage: (_event: { data: string }) => {},
     readyState: "open",
     send: (raw: string) => sent.push(JSON.parse(raw).event_type),
     close: () => {
@@ -163,6 +166,72 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   await peer.connect({});
   assert.equal(peer.isOpen(), true);
   peer.close();
+  assert.deepEqual(sent, ["interaction.complete"]);
+  assert.equal(closed, false);
+  channel.onmessage({
+    data: JSON.stringify({ event_type: "interaction.completed" }),
+  });
   assert.deepEqual(sent, ["interaction.complete", "closed"]);
   assert.ok(closed);
+});
+
+it("cancels a detached interaction and waits for acknowledgement", async () => {
+  const sent: unknown[] = [];
+  const socket = {
+    send: (raw: string) => sent.push(JSON.parse(raw)),
+    close: () => sent.push("closed"),
+  } as unknown as WebSocket;
+  const result = cancelDetached("abc", socket);
+  socket.onopen?.(new Event("open"));
+  const emit = (event_type: string) =>
+    socket.onmessage?.(
+      new MessageEvent("message", { data: JSON.stringify({ event_type }) }),
+    );
+  emit("interaction.connected");
+  assert.deepEqual(sent, [
+    { event_type: "interaction.connect", id: "abc" },
+    { event_type: "interaction.cancel" },
+  ]);
+  emit("interaction.cancelled");
+  assert.equal(await result, true);
+  assert.equal(sent.at(-1), "closed");
+});
+
+it("releases a late microphone after stopping during permission prompt", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const requested = Promise.withResolvers<void>();
+  const mic = Promise.withResolvers<unknown>();
+  let stopped = 0;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      mediaDevices: {
+        getUserMedia() {
+          requested.resolve();
+          return mic.promise;
+        },
+      },
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+    else Reflect.deleteProperty(globalThis, "navigator");
+  });
+  const fetchMock = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ hasGoogleApiKey: true }),
+  );
+  const session = useGoogleLiveSession({
+    getModelId: () => DUPLEX_MODEL,
+    buildTools: () => [],
+    buildInstructions: () => "",
+  });
+  const starting = session.startChat();
+  await requested.promise;
+  session.stopChat();
+  mic.resolve({ getTracks: () => [{ stop: () => stopped++ }] });
+  await starting;
+  assert.equal(stopped, 1);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(session.chatActive.value, false);
+  assert.equal(session.connecting.value, false);
 });

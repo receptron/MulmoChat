@@ -50,7 +50,11 @@ export interface UseRealtimeSessionReturn {
   startChat: () => Promise<void>;
   stopChat: () => void;
   sendUserMessage: (text: string) => Promise<boolean>;
-  sendFunctionCallOutput: (callId: string, output: string) => boolean;
+  sendFunctionCallOutput: (
+    callId: string,
+    output: string,
+    isError?: boolean,
+  ) => boolean;
   /** Ask the model to respond now, following `instructions`. `required` marks
    *  instructions the model must act on (a tool's `instructionsRequired`): the
    *  text transport takes a follow-up turn for them; the voice transports

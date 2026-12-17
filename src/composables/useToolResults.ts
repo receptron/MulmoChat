@@ -37,7 +37,11 @@ interface UseToolResultsOptions {
   userPreferences: Ref<UserPreferencesState>;
   sleep: (milliseconds: number) => Promise<void>;
   sendInstructions: UseRealtimeSessionReturn["sendInstructions"];
-  sendFunctionCallOutput: (callId: string, output: string) => boolean;
+  sendFunctionCallOutput: (
+    callId: string,
+    output: string,
+    isError?: boolean,
+  ) => boolean;
   sendImagesToModel: (images: string[], caption: string) => boolean;
   conversationActive: Ref<boolean>;
   isDataChannelOpen: () => boolean;
@@ -387,7 +391,12 @@ export function useToolResults(
     } catch (e) {
       const errorMessage = `Tool execution failed: ${e}`;
       console.error(`MSG: ${errorMessage}`);
-      sendFunctionOutput(msg.call_id, errorMessage);
+      if (msg.call_id)
+        options.sendFunctionCallOutput(
+          msg.call_id,
+          JSON.stringify(errorMessage),
+          true,
+        );
 
       // Instruct the LLM about the error
       const retryInstruction = `The previous tool call for "${msg.name}" failed with error: ${e}. Please analyze the error and try an appropriate solution.`;

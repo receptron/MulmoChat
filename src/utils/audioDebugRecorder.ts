@@ -25,7 +25,7 @@ const STALL_MS = 150;
 /** Whether the debug recording is on (VITE_MULMOCHAT_AUDIO_DEBUG=1, read
  *  when Vite serves or builds the client). */
 export function isAudioDebugEnabled(): boolean {
-  return import.meta.env.VITE_MULMOCHAT_AUDIO_DEBUG === "1";
+  return import.meta.env?.VITE_MULMOCHAT_AUDIO_DEBUG === "1";
 }
 
 interface DebugEvent {

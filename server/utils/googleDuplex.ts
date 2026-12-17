@@ -2,6 +2,17 @@ import { resolveVoice } from "./voices.js";
 
 import { DUPLEX_MODEL } from "./googleModels.js";
 
+import WebSocket from "ws";
+import { logger } from "./logger.js";
+import { cancelDetached, liveSocketUrl } from "./duplexCleanup.js";
+
+export async function cancelDuplexSession(key: string, id: string) {
+  const confirmed = await cancelDetached(
+    id,
+    new WebSocket(liveSocketUrl, { headers: { "x-goog-api-key": key } }),
+  );
+  if (!confirmed) logger.warn("Gemini Duplex cancellation unconfirmed", { id });
+}
 export async function createDuplexSession(
   apiKey: string,
   instructions: string,
@@ -37,11 +48,16 @@ export async function createDuplexSession(
     tools,
   });
   if (!id || typeof id !== "string") throw new Error("Missing interaction ID");
-  const { auth_token } = await post(
-    "/" + encodeURIComponent(id) + "/auth_tokens",
-    {},
-  );
-  if (!auth_token || typeof auth_token !== "string")
-    throw new Error("Missing interaction token");
-  return { id, token: auth_token };
+  try {
+    const { auth_token } = await post(
+      "/" + encodeURIComponent(id) + "/auth_tokens",
+      {},
+    );
+    if (!auth_token || typeof auth_token !== "string")
+      throw new Error("Missing interaction token");
+    return { id, token: auth_token };
+  } catch (error) {
+    await cancelDuplexSession(apiKey, id);
+    throw error;
+  }
 }

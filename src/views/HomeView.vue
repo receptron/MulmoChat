@@ -193,6 +193,10 @@
       :can-connect="userPreferences.modelKind !== 'text-rest'"
       :is-muted="isMuted"
       :supports-audio-input="supportsAudioInput"
+      :voice-only="
+        transportKind === 'voice-google-live' &&
+        userPreferences.modelId === DUPLEX_MODEL
+      "
       :state="visualState"
       :busy="chatActive && conversationActive"
       :status="statusLine"
@@ -234,7 +238,11 @@ import { useScrolling } from "../composables/useScrolling";
 import { createSequenceKeeper } from "gui-chat-protocol";
 import { SESSION_CONFIG } from "../config/session";
 import { DEFAULT_TEXT_MODEL, type TextModelOption } from "../config/textModels";
-import { resolveVoiceModelId, VOICE_MODELS_FOR_KIND } from "../config/models";
+import {
+  DUPLEX_MODEL,
+  resolveVoiceModelId,
+  VOICE_MODELS_FOR_KIND,
+} from "../config/models";
 import { getRole } from "../config/roles";
 import { imageModelShortLabel } from "../config/imageModels";
 import { normalizeImageConfig } from "../tools/backend/imageGeneration";
@@ -955,6 +963,16 @@ async function switchRole(newRoleId: string): Promise<void> {
 // Set the switchRole callback for the plugin
 switchRoleCallback.value = switchRole;
 
+watch(
+  () => userPreferences.modelId,
+  () => {
+    if (
+      transportKind.value === "voice-google-live" &&
+      (connecting.value || chatActive.value)
+    )
+      stopChat();
+  },
+);
 watch(
   () => userPreferences.modelKind,
   (newKind, previousKind) => {

@@ -1,4 +1,7 @@
-import { createDuplexSession } from "../utils/googleDuplex.js";
+import {
+  cancelDuplexSession,
+  createDuplexSession,
+} from "../utils/googleDuplex.js";
 import { DUPLEX_MODEL } from "../utils/googleModels.js";
 import express, { Request, Response, Router } from "express";
 import dotenv from "dotenv";
@@ -153,7 +156,7 @@ const startFlags = () => ({
 // the browser to have the long-lived key.
 router.post(
   "/start/google",
-  localClientOnly("Gemini Live is"),
+  localClientOnly("Gemini Live is", true),
   requireTrustedOrigin,
   (req: Request, res: Response) => {
     res.set("Cache-Control", "no-store");
@@ -170,7 +173,7 @@ router.post(
 
 router.post(
   "/start/google/duplex",
-  localClientOnly("Gemini Duplex is"),
+  localClientOnly("Gemini Duplex is", true),
   requireTrustedOrigin,
   async (req: Request, res: Response) => {
     const key = process.env.GEMINI_API_KEY;
@@ -193,7 +196,20 @@ router.post(
     }
     try {
       res.set("Cache-Control", "no-store");
-      res.json(await createDuplexSession(key, instructions, voice, tools));
+      const session = await createDuplexSession(
+        key,
+        instructions,
+        voice,
+        tools,
+      );
+      const cleanup = () => {
+        void cancelDuplexSession(key, session.id);
+      };
+      if (res.destroyed) return cleanup();
+      res.once("close", () => {
+        if (!res.writableFinished) cleanup();
+      });
+      res.json(session);
     } catch (error) {
       sendApiError(
         res,

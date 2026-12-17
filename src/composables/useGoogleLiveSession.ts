@@ -480,7 +480,10 @@ export function useGoogleLiveSession(
     }
   };
 
+  let generation = 0;
   const stopChat = () => {
+    generation++;
+    connecting.value = false;
     userSpeaking = false;
     duplex?.close();
     duplex = null;
@@ -513,6 +516,7 @@ export function useGoogleLiveSession(
   const startChat = async () => {
     if (chatActive.value || connecting.value) return;
 
+    const attempt = ++generation;
     connecting.value = true;
 
     try {
@@ -527,11 +531,14 @@ export function useGoogleLiveSession(
         },
       });
 
+      if (attempt !== generation) return;
       if (!response.ok) {
         throw new Error(`API error: ${response.statusText}`);
       }
 
-      startResponse.value = await response.json();
+      const flags = await response.json();
+      if (attempt !== generation) return;
+      startResponse.value = flags;
 
       if (!startResponse.value?.hasGoogleApiKey) {
         throw new Error("Set GEMINI_API_KEY on the server");
@@ -547,7 +554,7 @@ export function useGoogleLiveSession(
       if (modelId !== DUPLEX_MODEL && !startResponse.value.googleApiKey)
         throw new Error("Missing Gemini key");
       // Request microphone access FIRST (before WebSocket)
-      googleLive.localStream = await navigator.mediaDevices.getUserMedia({
+      const mic = await navigator.mediaDevices.getUserMedia({
         audio: {
           sampleRate: 16000,
           channelCount: 1,
@@ -556,10 +563,25 @@ export function useGoogleLiveSession(
         },
       });
 
+      if (attempt !== generation) {
+        mic.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      googleLive.localStream = mic;
       if (modelId === DUPLEX_MODEL) {
         const session = createDuplexPeer(
           googleLive.localStream,
-          currentHandlers,
+          () => ({
+            ...currentHandlers(),
+            onConversationStarted: () => {
+              conversationActive.value = true;
+              currentHandlers().onConversationStarted?.();
+            },
+            onConversationFinished: () => {
+              conversationActive.value = false;
+              currentHandlers().onConversationFinished?.();
+            },
+          }),
           (stream) => {
             remoteStream = stream;
             if (remoteAudioElement.value)
@@ -619,6 +641,7 @@ export function useGoogleLiveSession(
 
       chatActive.value = true;
     } catch (err) {
+      if (attempt !== generation) return;
       console.error("Failed to start Google Live session:", err);
       stopChat();
       currentHandlers().onError?.(
@@ -627,7 +650,7 @@ export function useGoogleLiveSession(
         ),
       );
     } finally {
-      connecting.value = false;
+      if (attempt === generation) connecting.value = false;
     }
   };
 
@@ -658,8 +681,12 @@ export function useGoogleLiveSession(
     return success;
   };
 
-  const sendFunctionCallOutput = (callId: string, output: string) => {
-    if (duplex) return duplex.sendResult(callId, output);
+  const sendFunctionCallOutput = (
+    callId: string,
+    output: string,
+    isError = false,
+  ) => {
+    if (duplex) return duplex.sendResult(callId, output, isError);
     const functionName = callNames.get(callId) ?? "unknown";
     callNames.delete(callId);
 

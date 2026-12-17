@@ -13,6 +13,12 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:3001',
+        // Overwrite any supplied value with the actual client of this proxy.
+        configure(proxy) {
+          proxy.on('proxyReq', (outgoing, incoming) => {
+            outgoing.setHeader('x-mulmo-vite-client', incoming.socket.remoteAddress ?? 'unknown')
+          })
+        },
         changeOrigin: true
       },
       // presentHtml pages, served by the API server for the View's iframe

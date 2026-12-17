@@ -1,3 +1,8 @@
+import {
+  cancelDetached,
+  ended,
+  liveSocketUrl,
+} from "../../server/utils/duplexCleanup";
 import type { RealtimeSessionEventHandlers } from "./useRealtimeSession";
 
 // Each speaker owns its transcripts. A model acknowledgment can start and
@@ -68,7 +73,7 @@ export function duplexEvents(
           throw new Error(event.error?.message ?? "Gemini Duplex error");
       }
     },
-    result(call_id: string, output: string) {
+    result(call_id: string, output: string, isError = false) {
       const name = calls.get(call_id);
       if (!name) return;
       calls.delete(call_id);
@@ -76,7 +81,7 @@ export function duplexEvents(
         event_type: "function_result",
         call_id,
         name,
-        is_error: false,
+        is_error: isError,
         result: { output },
       };
     },
@@ -100,10 +105,45 @@ export function createDuplexPeer(
   const channel = peer.createDataChannel("events");
 
   let closed = false;
+  let confirmed = false;
+  let credentials: { id: string; token: string } | undefined;
+  let closingTimer: ReturnType<typeof setTimeout> | undefined;
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    clearTimeout(closingTimer);
+    channel.close();
+    peer.close();
+    if (!confirmed && credentials) void recover(credentials);
+  }
+  async function recover({ id, token }: { id: string; token: string }) {
+    try {
+      if (
+        await cancelDetached(
+          id,
+          new WebSocket(
+            liveSocketUrl + "?auth_token=" + encodeURIComponent(token),
+          ),
+        )
+      )
+        return;
+    } catch {
+      /* Report the same warning as an unacknowledged cancellation. */
+    }
+    handlers().onError?.(
+      new Error(
+        "Gemini Duplex stopped locally. Google did not confirm remote termination.",
+      ),
+    );
+  }
   const finish = (error?: unknown) => {
     if (!closed) onClose(error);
   };
-  const events = duplexEvents(handlers, finish);
+  const events = duplexEvents(handlers, () => {
+    confirmed = true;
+    finish();
+  });
   peer.ontrack = ({ track }) => {
     if (!closed) onAudio(new MediaStream([track]));
   };
@@ -113,16 +153,28 @@ export function createDuplexPeer(
   };
   channel.onerror = () =>
     finish(new Error("Gemini Duplex data channel failed"));
-  channel.onclose = () => finish();
+  channel.onclose = () => (closed ? release() : finish());
   channel.onmessage = ({ data }) => {
-    if (closed) return;
+    if (closed) {
+      try {
+        if (ended(JSON.parse(data))) {
+          confirmed = true;
+          release();
+        }
+      } catch {
+        release();
+      }
+      return;
+    }
     void events.receive(data).catch(finish);
   };
   stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
   return {
     async connect(config: unknown) {
       const offer = await peer.createOffer();
+      if (closed) return;
       await peer.setLocalDescription(offer);
+      if (closed) return;
       const session = await fetch("/api/start/google/duplex", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -133,7 +185,11 @@ export function createDuplexPeer(
           `Gemini Duplex session failed (HTTP ${session.status})`,
         );
       const { id, token } = await session.json();
-      if (closed) return;
+      credentials = { id, token };
+      if (closed) {
+        void recover(credentials);
+        return;
+      }
       const answer = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(id)}:webrtc?auth_token=${encodeURIComponent(token)}`,
         {
@@ -150,20 +206,27 @@ export function createDuplexPeer(
         await peer.setRemoteDescription({ type: "answer", sdp: answer_sdp });
     },
     isOpen: () => channel.readyState === "open",
-    sendResult(id: string, output: string) {
+    sendResult(id: string, output: string, isError = false) {
       if (channel.readyState !== "open") return false;
-      const result = events.result(id, output);
+      const result = events.result(id, output, isError);
       if (!result) return false;
       channel.send(JSON.stringify(result));
       return true;
     },
     close() {
+      if (closed) return;
       closed = true;
-      if (channel.readyState === "open")
-        channel.send(JSON.stringify({ event_type: "interaction.complete" }));
-      channel.close();
-      peer.close();
       events.reset();
+      if (!confirmed && channel.readyState === "open") {
+        closingTimer = setTimeout(release, 3000);
+        try {
+          channel.send(JSON.stringify({ event_type: "interaction.complete" }));
+          return;
+        } catch {
+          /* Fall back to cancellation on a detached connection. */
+        }
+      }
+      release();
     },
   };
 }
