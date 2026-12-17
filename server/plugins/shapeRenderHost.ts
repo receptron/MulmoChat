@@ -39,7 +39,7 @@ export const RENDER_SHAPE_SCRIPT: ToolDefinition = {
   name: RENDER_SHAPE_SCRIPT_TOOL_NAME,
   description: RENDER_SHAPE_SCRIPT_DESCRIPTION.replace(
     /Returns the image path — read that file to see the result\. /,
-    "The image is shown to you with the result. ",
+    "The user can see the image. Inspect it only if your session also receives it. ",
   ),
   prompt: RENDER_SHAPE_SCRIPT_PROMPT,
   parameters: RENDER_SHAPE_SCRIPT_SCHEMA,

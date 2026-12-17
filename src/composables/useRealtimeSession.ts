@@ -29,6 +29,7 @@ export interface RealtimeSessionEventHandlers {
   onAudioPlaybackStopped?: () => void;
 
   onError?: (error: unknown) => void;
+  onCleanupWarning?: (message: string) => void;
 }
 
 export interface RealtimeSessionOptions {

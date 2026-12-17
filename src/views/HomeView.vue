@@ -109,16 +109,18 @@
       <!-- Main content -->
       <div class="flex-1 min-w-0 flex flex-col relative">
         <div
-          v-if="sessionError"
+          v-if="sessionError || cleanupWarning"
           role="alert"
           class="absolute top-2 left-2 right-2 z-20 flex items-start gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 shadow"
         >
-          <span class="flex-1 break-words">{{ sessionError }}</span>
+          <span class="flex-1 break-words">{{
+            sessionError || cleanupWarning
+          }}</span>
           <button
             type="button"
             class="shrink-0 px-1 text-red-700 hover:text-red-900"
             aria-label="Dismiss"
-            @click="sessionError = null"
+            @click="dismissAlert"
           >
             ✕
           </button>
@@ -756,6 +758,11 @@ const userSpeaking = ref(false);
 // start: otherwise it was only in the console, and the chat just didn't
 // connect.
 const sessionError = ref<string | null>(null);
+const cleanupWarning = ref<string | null>(null);
+function dismissAlert() {
+  if (sessionError.value) sessionError.value = null;
+  else cleanupWarning.value = null;
+}
 
 /** What to show for a session error; nothing for a bare Event (a WebSocket's
  *  "error"), whose close that follows says why. */
@@ -831,6 +838,9 @@ registerEventHandlers({
     }
   },
   onConversationFinished: () => sequence.replyEnded(),
+  onCleanupWarning: (message) => {
+    cleanupWarning.value = message;
+  },
   onError: (error) => {
     console.error("Session error", error);
     const message = describeSessionError(error);

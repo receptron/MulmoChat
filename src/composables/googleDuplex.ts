@@ -112,7 +112,7 @@ export function createDuplexPeer(
   let closingTimer: ReturnType<typeof setTimeout> | undefined;
   let released = false;
   let receiptId: string | undefined;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let heartbeat: ReturnType<typeof setTimeout> | undefined;
   const report = async (completed = false) => {
     const response = await fetch("/api/start/google/duplex/receipt", {
       method: "POST",
@@ -121,7 +121,25 @@ export function createDuplexPeer(
       signal: AbortSignal.timeout(10000),
       keepalive: completed,
     });
-    if (!response.ok) throw new Error("Gemini Duplex session expired");
+    if (!response.ok)
+      throw new Error(
+        response.status === 410
+          ? "Gemini Duplex session expired"
+          : "Could not confirm Gemini Duplex connection",
+      );
+  };
+  // A lost response can still renew the 90 s server timer. Allow two
+  // retries, with no overlap even if each request times out.
+  let failures = 0;
+  const renew = async () => {
+    if (closed) return;
+    try {
+      await report();
+      failures = 0;
+    } catch (error) {
+      if (++failures >= 3) return finish(error);
+    }
+    if (!closed) heartbeat = setTimeout(renew, failures ? 3000 : 20000);
   };
   const notifyEnd = () => {
     // A lost notification leaves the server fallback armed.
@@ -150,10 +168,8 @@ export function createDuplexPeer(
     } catch {
       /* Report the same warning as an unacknowledged cancellation. */
     }
-    handlers().onError?.(
-      new Error(
-        "Gemini Duplex stopped locally. Google did not confirm remote termination.",
-      ),
+    handlers().onCleanupWarning?.(
+      "A previous Gemini Duplex session stopped locally, but Google did not confirm its termination.",
     );
   }
   const finish = (error?: unknown) => {
@@ -247,11 +263,7 @@ export function createDuplexPeer(
       markReady();
       credentials = { id, token };
       receiptId = receipt;
-      await report();
-      if (closed) return;
-      heartbeat = setInterval(() => {
-        if (channel.readyState === "open") void report().catch(finish);
-      }, 20000);
+      await renew();
     },
     isOpen: () => channel.readyState === "open",
     sendResult(id: string, output: string, isError = false) {
@@ -264,7 +276,7 @@ export function createDuplexPeer(
     close() {
       if (closed) return;
       closed = true;
-      clearInterval(heartbeat);
+      clearTimeout(heartbeat);
       finishOpening?.();
       events.reset();
       if (!confirmed && channel.readyState === "open") {
