@@ -105,6 +105,7 @@ export function createDuplexPeer(
   const channel = peer.createDataChannel("events");
 
   let closed = false;
+  let finishOpening: (() => void) | undefined;
   let confirmed = false;
   let credentials: { id: string; token: string } | undefined;
   let closingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -186,16 +187,6 @@ export function createDuplexPeer(
         );
       const { id, token, receipt } = await session.json();
       if (closed) return; // No receipt. The server will cancel this interaction.
-      credentials = { id, token };
-      const accepted = await fetch("/api/start/google/duplex/receipt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ receipt }),
-        signal: AbortSignal.timeout(10000),
-      });
-      if (closed) return;
-      if (!accepted.ok)
-        throw new Error("Gemini Duplex session expired before negotiation");
       const answer = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(id)}:webrtc?auth_token=${encodeURIComponent(token)}`,
         {
@@ -208,8 +199,33 @@ export function createDuplexPeer(
       if (!answer.ok)
         throw new Error(`Gemini Duplex WebRTC failed (HTTP ${answer.status})`);
       const { answer_sdp } = await answer.json();
-      if (!closed)
-        await peer.setRemoteDescription({ type: "answer", sdp: answer_sdp });
+      if (closed) return;
+      await peer.setRemoteDescription({ type: "answer", sdp: answer_sdp });
+      if (closed) return;
+      // Keep the server's cancellation timer until the channel is usable.
+      if (channel.readyState !== "open")
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("Gemini Duplex data channel timed out")),
+            12000,
+          );
+          finishOpening = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          channel.onopen = finishOpening;
+        });
+      if (closed) return;
+      credentials = { id, token };
+      const accepted = await fetch("/api/start/google/duplex/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receipt }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (closed) return;
+      if (!accepted.ok)
+        throw new Error("Gemini Duplex session expired during negotiation");
     },
     isOpen: () => channel.readyState === "open",
     sendResult(id: string, output: string, isError = false) {
@@ -222,6 +238,7 @@ export function createDuplexPeer(
     close() {
       if (closed) return;
       closed = true;
+      finishOpening?.();
       events.reset();
       if (!confirmed && channel.readyState === "open") {
         closingTimer = setTimeout(release, 3000);

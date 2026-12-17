@@ -1,3 +1,4 @@
+import { useToolCalls } from "./useToolCalls";
 import { ref, type Ref } from "vue";
 import type {
   ToolContext,
@@ -31,7 +32,8 @@ import { getImagesForModel } from "../tools";
 const PLUGINS_WITH_SET_CONFIG = ["setImageStyle"];
 
 interface UseToolResultsOptions {
-  sessionId: Ref<unknown>;
+  chatActive: Ref<boolean>;
+  transportKind: Ref<string>;
   toolExecute: ToolExecuteFn;
   getToolPlugin: GetToolPluginFn;
   suppressInstructions: Ref<boolean>;
@@ -179,28 +181,24 @@ export function useToolResults(
   // late ones came after slide 1 was up, and the model explained it again
   // and stopped. So the waiting message goes with the first call, and the
   // instructions with the last to finish.
-  const running = new Map<string, number>();
-  const callStarted = (name: string) => {
-    const before = running.get(name) ?? 0;
-    running.set(name, before + 1);
-    return before === 0;
-  };
-  const callEnded = (name: string) => {
-    const left = (running.get(name) ?? 1) - 1;
-    if (left > 0) running.set(name, left);
-    else running.delete(name);
-    return left === 0;
-  };
+  const beginCall = useToolCalls(
+    options.chatActive,
+    options.transportKind,
+    () => {
+      isGeneratingImage.value = false;
+      generatingMessage.value = "";
+    },
+  );
 
   const handleToolCall = async ({
     msg,
     rawArgs,
   }: HandleToolCallArgs): Promise<ToolCallOutcome> => {
     // A tool can outlive the transport which requested it.
-    const owner = options.sessionId.value;
-    const current = () => owner === options.sessionId.value;
+    const { first, current, finish, idle } = beginCall(msg.name);
+    const originalResults = toolResults.value;
     const startedAt = Date.now();
-    const first = callStarted(msg.name);
+
     let ended = false;
     try {
       const args = typeof rawArgs === "string" ? JSON.parse(rawArgs) : rawArgs;
@@ -303,8 +301,19 @@ export function useToolResults(
 
       const executed = await options.toolExecute(context, msg.name, args);
       ended = true;
-      const last = callEnded(msg.name);
-      if (!current()) return undefined;
+      const last = finish();
+      if (!current()) {
+        // Preserve finished work in the original list without selecting it,
+        // resuming a sequence or sending it to a different conversation.
+        if (
+          !executed.sequence &&
+          !executed.cancelled &&
+          executed.data !== undefined &&
+          originalResults === toolResults.value
+        )
+          originalResults.push(executed);
+        return { result: executed };
+      }
       // A step of a sequence (a slide, a story panel) is shown, and goes back
       // to the model, when the model has finished talking about the step
       // before. The model asks for the next step at the end of its reply,
@@ -326,7 +335,7 @@ export function useToolResults(
         // session to send it to.
         if ((await options.waitForSpeechEnd?.()) === false) return undefined;
       }
-      if (!current()) return undefined;
+      if (!current()) return { result: executed };
       const replaced = options.onResult?.(executed, startedAt);
       const result = replaced
         ? { ...executed, instructions: replaced }
@@ -373,7 +382,7 @@ export function useToolResults(
       // The model needs a turn to look at the images. Instructions start one
       // (Realtime response.create, the Live turn's completion); without them,
       // ask for it here.
-      if (!current()) return undefined;
+      if (!current()) return { result };
       if (imagesSent && !instructed) {
         options.sendInstructions(
           `Look at the image ${result.toolName} returned.`,
@@ -382,7 +391,7 @@ export function useToolResults(
         msg.call_id &&
         !result.instructions &&
         !imagesSent &&
-        running.size === 0 &&
+        idle() &&
         !result.cancelled &&
         !options.answersToolOutputs()
       ) {
@@ -398,8 +407,8 @@ export function useToolResults(
       }
       return { result };
     } catch (e) {
-      if (!current()) return undefined;
       const errorMessage = `Tool execution failed: ${e}`;
+      if (!current()) return { error: errorMessage };
       console.error(`MSG: ${errorMessage}`);
       if (msg.call_id)
         options.sendFunctionCallOutput(
@@ -414,9 +423,11 @@ export function useToolResults(
       options.sendInstructions(retryInstruction);
       return { error: errorMessage };
     } finally {
-      if (!ended) callEnded(msg.name);
-      isGeneratingImage.value = false;
-      generatingMessage.value = "";
+      if (!ended) finish();
+      if (current() && idle()) {
+        isGeneratingImage.value = false;
+        generatingMessage.value = "";
+      }
     }
   };
 

@@ -63,11 +63,11 @@ export async function createDuplexSession(
   }
 }
 
-// Keep cleanup responsibility until the client acknowledges receipt.
+// Keep cleanup responsibility until the client confirms WebRTC is ready.
 // Finishing the HTTP write alone does not mean the response arrived.
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 
-export function awaitDuplexReceipt(cleanup: () => void, timeout = 30000) {
+export function awaitDuplexReceipt(cleanup: () => void, timeout = 60000) {
   const receipt = randomUUID();
   const timer = setTimeout(() => {
     pending.delete(receipt);
