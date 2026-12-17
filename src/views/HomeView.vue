@@ -578,6 +578,7 @@ const {
   handleUpdateResult,
   handleUploadFiles,
 } = useToolResults({
+  sessionId: computed(() => (chatActive.value ? startResponse.value : null)),
   toolExecute,
   getToolPlugin,
   suppressInstructions: computed(() => userPreferences.suppressInstructions),

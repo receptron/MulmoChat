@@ -1,4 +1,6 @@
 import {
+  acceptDuplexReceipt,
+  awaitDuplexReceipt,
   cancelDuplexSession,
   createDuplexSession,
 } from "../utils/googleDuplex.js";
@@ -152,11 +154,25 @@ const startFlags = () => ({
   hasTypesafeApiKey: !!process.env.TYPESAFE_API_KEY?.trim(),
 });
 
+const googleClient = localClientOnly(
+  "Gemini Live is",
+  "MULMOCHAT_ALLOW_REMOTE_GOOGLE_LIVE",
+);
+
+router.post(
+  "/start/google/duplex/receipt",
+  googleClient,
+  requireTrustedOrigin,
+  (req: Request, res: Response) => {
+    res.sendStatus(acceptDuplexReceipt(req.body?.receipt) ? 204 : 410);
+  },
+);
+
 // Gemini starts independently of OpenAI. Only BidiGenerateContent needs
 // the browser to have the long-lived key.
 router.post(
   "/start/google",
-  localClientOnly("Gemini Live is", true),
+  googleClient,
   requireTrustedOrigin,
   (req: Request, res: Response) => {
     res.set("Cache-Control", "no-store");
@@ -173,7 +189,7 @@ router.post(
 
 router.post(
   "/start/google/duplex",
-  localClientOnly("Gemini Duplex is", true),
+  googleClient,
   requireTrustedOrigin,
   async (req: Request, res: Response) => {
     const key = process.env.GEMINI_API_KEY;
@@ -206,10 +222,8 @@ router.post(
         void cancelDuplexSession(key, session.id);
       };
       if (res.destroyed) return cleanup();
-      res.once("close", () => {
-        if (!res.writableFinished) cleanup();
-      });
-      res.json(session);
+      const receipt = awaitDuplexReceipt(cleanup);
+      res.json({ ...session, receipt });
     } catch (error) {
       sendApiError(
         res,

@@ -6,7 +6,11 @@ import {
   createDuplexPeer,
   duplexEvents,
 } from "../src/composables/googleDuplex";
-import { createDuplexSession } from "../server/utils/googleDuplex";
+import {
+  createDuplexSession,
+  acceptDuplexReceipt,
+  awaitDuplexReceipt,
+} from "../server/utils/googleDuplex";
 import {
   GOOGLE_LIVE_MODELS,
   DEFAULT_GOOGLE_LIVE_MODEL_ID,
@@ -150,7 +154,15 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   });
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url === "/api/start/google/duplex")
-      return Response.json({ id: "abc", token: "auth_tokens/token" });
+      return Response.json({
+        id: "abc",
+        token: "auth_tokens/token",
+        receipt: "r",
+      });
+    if (url === "/api/start/google/duplex/receipt") {
+      assert.deepEqual(JSON.parse(String(init.body)), { receipt: "r" });
+      return new Response(null, { status: 204 });
+    }
     const endpoint = new URL(url);
     assert.equal(endpoint.pathname, "/v1beta/interactions/abc:webrtc");
     assert.equal(endpoint.searchParams.get("auth_token"), "auth_tokens/token");
@@ -234,4 +246,15 @@ it("releases a late microphone after stopping during permission prompt", async (
   assert.equal(fetchMock.mock.callCount(), 1);
   assert.equal(session.chatActive.value, false);
   assert.equal(session.connecting.value, false);
+});
+
+it("retains cleanup ownership until the browser confirms receipt", async () => {
+  let expired = 0;
+  const received = awaitDuplexReceipt(() => expired++, 1);
+  assert.ok(acceptDuplexReceipt(received));
+  assert.equal(acceptDuplexReceipt(received), false);
+  const lost = awaitDuplexReceipt(() => expired++, 1);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal(expired, 1);
+  assert.equal(acceptDuplexReceipt(lost), false);
 });

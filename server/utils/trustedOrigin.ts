@@ -81,12 +81,12 @@ const isLoopbackAddress = (address: string | undefined): boolean =>
  * ("Plugin calls are").
  */
 export const localClientOnly =
-  (what: string, checkViteClient = false) =>
+  (what: string, remoteFlag = "MULMOCHAT_ALLOW_REMOTE_PLUGINS") =>
   (req: Request, res: Response, next: NextFunction): void => {
     if (
-      process.env.MULMOCHAT_ALLOW_REMOTE_PLUGINS !== "true" &&
+      process.env[remoteFlag] !== "true" &&
       (!isLoopbackAddress(req.socket.remoteAddress) ||
-        (checkViteClient &&
+        (remoteFlag === "MULMOCHAT_ALLOW_REMOTE_GOOGLE_LIVE" &&
           req.get("x-mulmo-vite-client") !== undefined &&
           !isLoopbackAddress(req.get("x-mulmo-vite-client"))))
     ) {
@@ -95,7 +95,7 @@ export const localClientOnly =
         req,
         403,
         `${what} only accepted from this machine`,
-        "Set MULMOCHAT_ALLOW_REMOTE_PLUGINS=true to accept other machines.",
+        `Set ${remoteFlag}=true to accept other machines.`,
       );
       return;
     }

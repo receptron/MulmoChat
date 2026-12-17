@@ -15,7 +15,7 @@ export function ended(event: { event_type: string; status?: string }) {
 
 export function cancelDetached(
   id: string,
-  socket: WebSocket,
+  socket: WebSocket | import("ws").default,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => finish(false), 8000);
@@ -30,9 +30,9 @@ export function cancelDetached(
     socket.onclose = socket.onerror = () => finish(false);
     socket.onopen = () =>
       socket.send(JSON.stringify({ event_type: "interaction.connect", id }));
-    socket.onmessage = ({ data }) => {
+    socket.onmessage = ({ data }: { data: unknown }) => {
       try {
-        const event = JSON.parse(data);
+        const event = JSON.parse(String(data));
         if (event.event_type === "interaction.connected")
           socket.send(JSON.stringify({ event_type: "interaction.cancel" }));
         if (ended(event)) finish(true);

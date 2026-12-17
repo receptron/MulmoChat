@@ -184,12 +184,18 @@ export function createDuplexPeer(
         throw new Error(
           `Gemini Duplex session failed (HTTP ${session.status})`,
         );
-      const { id, token } = await session.json();
+      const { id, token, receipt } = await session.json();
+      if (closed) return; // No receipt. The server will cancel this interaction.
       credentials = { id, token };
-      if (closed) {
-        void recover(credentials);
-        return;
-      }
+      const accepted = await fetch("/api/start/google/duplex/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receipt }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (closed) return;
+      if (!accepted.ok)
+        throw new Error("Gemini Duplex session expired before negotiation");
       const answer = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(id)}:webrtc?auth_token=${encodeURIComponent(token)}`,
         {

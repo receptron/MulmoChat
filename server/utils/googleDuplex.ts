@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { resolveVoice } from "./voices.js";
 
 import { DUPLEX_MODEL } from "./googleModels.js";
@@ -60,4 +61,28 @@ export async function createDuplexSession(
     await cancelDuplexSession(apiKey, id);
     throw error;
   }
+}
+
+// Keep cleanup responsibility until the client acknowledges receipt.
+// Finishing the HTTP write alone does not mean the response arrived.
+const pending = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function awaitDuplexReceipt(cleanup: () => void, timeout = 30000) {
+  const receipt = randomUUID();
+  const timer = setTimeout(() => {
+    pending.delete(receipt);
+    cleanup();
+  }, timeout);
+  timer.unref();
+  pending.set(receipt, timer);
+  return receipt;
+}
+
+export function acceptDuplexReceipt(receipt: unknown) {
+  if (typeof receipt !== "string") return false;
+  const timer = pending.get(receipt);
+  if (!timer) return false;
+  clearTimeout(timer);
+  pending.delete(receipt);
+  return true;
 }

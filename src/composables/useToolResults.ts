@@ -31,6 +31,7 @@ import { getImagesForModel } from "../tools";
 const PLUGINS_WITH_SET_CONFIG = ["setImageStyle"];
 
 interface UseToolResultsOptions {
+  sessionId: Ref<unknown>;
   toolExecute: ToolExecuteFn;
   getToolPlugin: GetToolPluginFn;
   suppressInstructions: Ref<boolean>;
@@ -150,6 +151,7 @@ export function useToolResults(
     pluginName: string,
     plugin: ReturnType<GetToolPluginFn> | undefined,
     result: ToolResult,
+    current: () => boolean,
   ): Promise<boolean> => {
     if (!shouldSendInstructions(result)) {
       return false;
@@ -163,6 +165,7 @@ export function useToolResults(
     const delay = plugin?.delayAfterExecution;
     if (delay) {
       await options.sleep(delay);
+      if (!current()) return false;
     }
     console.log(`INS:${pluginName}\n${instructions}`);
     options.sendInstructions(instructions, result.instructionsRequired);
@@ -193,6 +196,9 @@ export function useToolResults(
     msg,
     rawArgs,
   }: HandleToolCallArgs): Promise<ToolCallOutcome> => {
+    // A tool can outlive the transport which requested it.
+    const owner = options.sessionId.value;
+    const current = () => owner === options.sessionId.value;
     const startedAt = Date.now();
     const first = callStarted(msg.name);
     let ended = false;
@@ -298,6 +304,7 @@ export function useToolResults(
       const executed = await options.toolExecute(context, msg.name, args);
       ended = true;
       const last = callEnded(msg.name);
+      if (!current()) return undefined;
       // A step of a sequence (a slide, a story panel) is shown, and goes back
       // to the model, when the model has finished talking about the step
       // before. The model asks for the next step at the end of its reply,
@@ -319,6 +326,7 @@ export function useToolResults(
         // session to send it to.
         if ((await options.waitForSpeechEnd?.()) === false) return undefined;
       }
+      if (!current()) return undefined;
       const replaced = options.onResult?.(executed, startedAt);
       const result = replaced
         ? { ...executed, instructions: replaced }
@@ -361,10 +369,11 @@ export function useToolResults(
       // (see `running`); required ones (a slideshow's step) always go.
       const instructed =
         (last || result.instructionsRequired) &&
-        (await maybeSendInstructions(result.toolName, plugin, result));
+        (await maybeSendInstructions(result.toolName, plugin, result, current));
       // The model needs a turn to look at the images. Instructions start one
       // (Realtime response.create, the Live turn's completion); without them,
       // ask for it here.
+      if (!current()) return undefined;
       if (imagesSent && !instructed) {
         options.sendInstructions(
           `Look at the image ${result.toolName} returned.`,
@@ -389,6 +398,7 @@ export function useToolResults(
       }
       return { result };
     } catch (e) {
+      if (!current()) return undefined;
       const errorMessage = `Tool execution failed: ${e}`;
       console.error(`MSG: ${errorMessage}`);
       if (msg.call_id)
