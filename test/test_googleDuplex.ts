@@ -37,15 +37,13 @@ it("keeps user speech active through an overlapping acknowledgment", async () =>
     text?: string,
     transcription_type = "final",
   ) =>
-    events.receive(
-      JSON.stringify({
-        event_type: "output.transcript." + type,
-        source,
-        transcript_id: source,
-        text,
-        transcription_type,
-      }),
-    );
+    events.receive({
+      event_type: "output.transcript." + type,
+      source,
+      transcript_id: source,
+      text,
+      transcription_type,
+    });
   await emit("start", "user");
   await emit("start", "model");
   await emit("delta", "model", "uh", "interim");
@@ -64,14 +62,12 @@ it("matches overlapping tool results by call ID", async () => {
     },
   }));
   for (const id of ["a", "b", "a"])
-    await events.receive(
-      JSON.stringify({
-        event_type: "function_call",
-        call_id: id,
-        name: "lookup" + id,
-        arguments: { x: 1 },
-      }),
-    );
+    await events.receive({
+      event_type: "function_call",
+      call_id: id,
+      name: "lookup" + id,
+      arguments: { x: 1 },
+    });
   assert.deepEqual(calls, ['a{"x":1}', 'b{"x":1}']);
   assert.deepEqual(events.result("b", "ok"), {
     event_type: "function_result",
@@ -113,6 +109,7 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
   let closed = false;
   let activated = false;
   const channel = {
+    onopen: () => {},
     onmessage: (_event: { data: string }) => {},
     readyState: "open",
     send: (raw: string) => sent.push(JSON.parse(raw).event_type),
@@ -120,7 +117,19 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
       sent.push("closed");
     },
   };
+  const remote = {
+    label: "events",
+    readyState: "open",
+    onmessage: (_event: { data: ArrayBuffer }) => {},
+    onclose: () => {},
+    send: (raw: string) => sent.push(JSON.parse(raw).event_type),
+    close: () => {},
+  };
+  let incoming: (event: { channel: typeof remote }) => void;
   class Peer {
+    set ondatachannel(handler: typeof incoming) {
+      incoming = handler;
+    }
     localDescription = { sdp: "offer" };
     createDataChannel(label: string) {
       assert.equal(label, "events");
@@ -135,6 +144,15 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     async setLocalDescription() {}
     async setRemoteDescription(answer: unknown) {
       assert.deepEqual(answer, { type: "answer", sdp: "remote" });
+      channel.readyState = "connecting";
+      const early = { ...remote };
+      incoming!({ channel: early });
+      early.readyState = "closed";
+      early.onclose();
+      setTimeout(() => {
+        channel.readyState = "open";
+        channel.onopen();
+      }, 0);
     }
     close() {
       closed = true;
@@ -171,24 +189,113 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     assert.deepEqual(JSON.parse(String(init.body)), { offer_sdp: "offer" });
     return Response.json({ answer_sdp: "remote" });
   });
+  const calls: string[] = [];
   const peer = createDuplexPeer(
     { getAudioTracks: () => ["mic"] } as unknown as MediaStream,
-    () => ({}),
+    () => ({
+      onToolCall: (msg, id, args) => {
+        calls.push(JSON.stringify([msg.name, id, args]));
+      },
+    }),
     () => {},
-    () => {},
+    () =>
+      assert.fail("A connecting fallback must survive early remote closure"),
     () => {
       activated = true;
     },
   );
   await peer.connect({});
   assert.equal(peer.isOpen(), true);
+  // Google opens its own channel and delivers UTF-8 JSON as ArrayBuffer.
+  const replies: unknown[] = [];
+  remote.send = (raw) => replies.push(JSON.parse(raw));
+  incoming!({ channel: remote });
+  const call = {
+    event_type: "function_call",
+    name: "get_weather",
+    call_id: "orch_test",
+    arguments: { city: "東京" },
+  };
+  remote.onmessage({
+    data: new TextEncoder().encode(JSON.stringify(call)).buffer,
+  });
+  assert.equal(peer.sendResult(call.call_id, "sunny"), true);
+  channel.onmessage({ data: JSON.stringify(call) });
+  assert.deepEqual(calls, [
+    JSON.stringify([call.name, call.call_id, JSON.stringify(call.arguments)]),
+  ]);
+  assert.deepEqual(replies, [
+    {
+      event_type: "function_result",
+      call_id: call.call_id,
+      name: call.name,
+      is_error: false,
+      result: { output: "sunny" },
+    },
+  ]);
+  const emitRemote = (id: string) =>
+    remote.onmessage({
+      data: new TextEncoder().encode(JSON.stringify({ ...call, call_id: id }))
+        .buffer,
+    });
+  // The first call must remain replayable even after many later calls.
+  for (let i = 0; i < 33; i++) {
+    emitRemote("later-" + i);
+    assert.ok(peer.sendResult("later-" + i, "ok"));
+  }
+  emitRemote("slow");
+  remote.readyState = "closing";
+  assert.equal(peer.isOpen(), true);
+  assert.equal(peer.sendResult("slow", "cloudy"), true);
+  assert.deepEqual(sent.splice(0), ["function_result"]);
+  // A replay of the original result on the surviving channel needs no new execution.
+  channel.onmessage({ data: JSON.stringify(call) });
+  assert.deepEqual(sent.splice(0), ["function_result"]);
+  assert.equal(calls.length, 35);
+  // A tool finishes between losing the last open channel and opening a replacement.
+  channel.onmessage({ data: JSON.stringify({ ...call, call_id: "between" }) });
+  const replacement = { ...remote, readyState: "connecting", onopen: () => {} };
+  incoming!({ channel: replacement });
+  channel.readyState = "closing";
+  remote.readyState = "closed";
+  remote.onclose();
+  assert.equal(peer.sendResult("between", "delayed"), true);
+  assert.equal(sent.length, 0);
+  const before = replies.length;
+  replacement.readyState = "open";
+  replacement.onopen();
+  assert.equal(replies.length, before + 1);
+  assert.equal((replies.at(-1) as { call_id: string }).call_id, "between");
+  const finalChannel = {
+    ...remote,
+    ...channel,
+    label: "events",
+    readyState: "open",
+    onmessage: (_event: { data: ArrayBuffer }) => {},
+  };
+  incoming!({ channel: finalChannel });
+  replacement.readyState = "closed";
+  replacement.onclose();
+  const invalid = {
+    ...remote,
+    readyState: "open",
+    close: () => {
+      invalid.readyState = "closed";
+    },
+  };
+  incoming!({ channel: invalid });
+  invalid.onmessage({ data: new TextEncoder().encode("{").buffer });
+  assert.equal(invalid.readyState, "closed");
+  assert.equal(peer.isOpen(), true);
   peer.close();
   assert.deepEqual(sent, ["interaction.complete"]);
   assert.equal(closed, false);
-  channel.onmessage({
-    data: JSON.stringify({ event_type: "interaction.completed" }),
+  finalChannel.onmessage({
+    data: new TextEncoder().encode(
+      JSON.stringify({ event_type: "interaction.completed" }),
+    ).buffer,
   });
-  assert.deepEqual(sent, ["interaction.complete", "closed"]);
+  assert.deepEqual(sent, ["interaction.complete", "closed", "closed"]);
   assert.ok(closed);
 });
 

@@ -5,6 +5,30 @@ import {
 } from "../../server/utils/duplexCleanup";
 import type { RealtimeSessionEventHandlers } from "./useRealtimeSession";
 
+interface DuplexEvent {
+  event_type: string;
+  transcript_id?: string;
+  source?: string;
+  transcription_type?: string;
+  text?: string;
+  call_id?: string;
+  name?: string;
+  arguments?: unknown;
+  status?: string;
+  error?: { message?: string };
+}
+
+function decodeEvent(payload: string | ArrayBuffer): DuplexEvent {
+  const event = JSON.parse(
+    typeof payload === "string"
+      ? payload
+      : new TextDecoder("utf-8", { fatal: true }).decode(payload),
+  );
+  if (typeof event?.event_type !== "string")
+    throw new Error("Invalid Duplex event");
+  return event;
+}
+
 // Each speaker owns its transcripts. A model acknowledgment can start and
 // finish while the user's transcript is still open.
 export function duplexEvents(
@@ -14,10 +38,11 @@ export function duplexEvents(
   const users = new Set<string>();
   const replies = new Set<string>();
   const calls = new Map<string, string>();
+  const seen = new Set<string>();
   return {
-    async receive(raw: string) {
-      const event = JSON.parse(raw);
-      const id = event.transcript_id;
+    async receive(event: DuplexEvent) {
+      const id = event.transcript_id ?? "";
+      if (event.event_type.startsWith("output.transcript.") && !id) return;
       const h = handlers();
       switch (event.event_type) {
         case "output.transcript.start": {
@@ -51,7 +76,8 @@ export function duplexEvents(
           break;
         case "function_call": {
           const { call_id, name } = event;
-          if (!call_id || !name || calls.has(call_id)) return;
+          if (!call_id || !name || seen.has(call_id)) return;
+          seen.add(call_id);
           calls.set(call_id, name);
           await h.onToolCall?.(
             { type: "response.function_call_arguments.done", call_id, name },
@@ -67,7 +93,7 @@ export function duplexEvents(
         case "interaction.status_update":
           if (event.status === "failed")
             throw new Error("Gemini Duplex session failed");
-          if (["completed", "cancelled"].includes(event.status)) onEnd?.();
+          if (ended(event)) onEnd?.();
           break;
         case "error":
           throw new Error(event.error?.message ?? "Gemini Duplex error");
@@ -91,6 +117,7 @@ export function duplexEvents(
       users.clear();
       replies.clear();
       calls.clear();
+      seen.clear();
     },
   };
 }
@@ -103,7 +130,53 @@ export function createDuplexPeer(
   onReady?: () => void,
 ) {
   const peer = new RTCPeerConnection();
-  const channel = peer.createDataChannel("events");
+  const channels = new Set<RTCDataChannel>();
+  let channel = peer.createDataChannel("events");
+
+  // readyState may change to closing before onclose runs.
+  const openChannels = () =>
+    [channel, ...Array.from(channels).filter((c) => c !== channel)].filter(
+      (c) => channels.has(c) && c.readyState === "open",
+    );
+  function send(raw: string) {
+    for (const candidate of openChannels()) {
+      try {
+        candidate.send(raw);
+        channel = candidate;
+        return candidate;
+      } catch {
+        // A channel may have closed between selection and send.
+      }
+    }
+    return undefined;
+  }
+
+  // Keep results as long as their IDs are deduplicated. Clear both on stop
+  // so a replay never requires re-executing a side-effecting tool.
+  const results = new Map<
+    string,
+    { raw: string; via: RTCDataChannel | undefined }
+  >();
+  const waiting = new Set<string>();
+  const connectingChannel = () =>
+    Array.from(channels).some(
+      (candidate) => candidate.readyState === "connecting",
+    );
+  function deliver(id: string, raw: string) {
+    const via = send(raw);
+    results.set(id, { raw, via });
+
+    if (!via && !openChannels().length && connectingChannel()) {
+      waiting.add(id);
+      return true;
+    }
+    waiting.delete(id);
+    if (!via)
+      handlers().onError?.(
+        new Error("Could not send a completed tool result to Gemini Duplex."),
+      );
+    return !!via;
+  }
 
   let closed = false;
   let finishOpening: (() => void) | undefined;
@@ -149,7 +222,8 @@ export function createDuplexPeer(
     if (released) return;
     released = true;
     clearTimeout(closingTimer);
-    channel.close();
+    for (const ch of channels) ch.close();
+    channels.clear();
     peer.close();
     if (confirmed) notifyEnd();
     else if (credentials) void recover(credentials);
@@ -186,33 +260,99 @@ export function createDuplexPeer(
     if (peer.connectionState === "failed")
       finish(new Error("Gemini Duplex connection failed"));
   };
-  channel.onerror = () =>
-    finish(new Error("Gemini Duplex data channel failed"));
-  channel.onclose = () => (closed ? release() : finish());
   // Mark the session active synchronously before dispatching any tools.
+  let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const openingTimeout = 12000;
   let ready = false;
   const markReady = () => {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = undefined;
+    for (const id of waiting) {
+      const result = results.get(id);
+      if (result) deliver(id, result.raw);
+    }
     if (!ready && !closed) {
       ready = true;
       onReady?.();
     }
     finishOpening?.();
   };
-  channel.onopen = markReady;
-  channel.onmessage = ({ data }) => {
-    if (closed) {
+  // Google can open its own events channel in addition to the one in
+  // our offer. Audio works even if all events arrive on that second channel.
+  const attach = (ch: RTCDataChannel) => {
+    if (channels.has(ch)) return;
+    channels.add(ch);
+    ch.binaryType = "arraybuffer";
+    ch.onopen = () => {
+      if (!closed && channels.has(ch)) {
+        channel = ch;
+        markReady();
+      }
+    };
+    const detach = (error?: Error) => {
+      if (!channels.delete(ch) || released) return;
+      const other = openChannels()[0];
+      if (other) {
+        channel = other;
+        return;
+      }
+      if (closed) return release();
+      // A second channel may open and disappear before the original
+      // connection has finished negotiating.
+      if (connectingChannel()) {
+        fallbackTimer ??= setTimeout(() => {
+          if (!openChannels().length)
+            finish(new Error("Gemini Duplex fallback channel timed out"));
+        }, openingTimeout);
+        return;
+      }
+      finish(error);
+    };
+    ch.onclose = () => detach();
+    const discard = () => {
+      detach(new Error("Gemini Duplex data channel failed"));
+      ch.close();
+    };
+    ch.onerror = discard;
+    ch.onmessage = ({ data: payload }) => {
+      if (released || !channels.has(ch)) return;
+      let event: DuplexEvent;
       try {
-        if (ended(JSON.parse(data))) {
+        event = decodeEvent(payload);
+      } catch {
+        discard();
+        return;
+      }
+      if (closed) {
+        if (ended(event)) {
           confirmed = true;
           release();
         }
-      } catch {
-        release();
+        return;
       }
-      return;
-    }
-    markReady();
-    void events.receive(data).catch(finish);
+      channel = ch;
+      markReady();
+      if (event.event_type === "function_call" && event.call_id) {
+        const previous = results.get(event.call_id);
+        if (previous) {
+          if (
+            !previous.via ||
+            !channels.has(previous.via) ||
+            previous.via.readyState !== "open"
+          )
+            deliver(event.call_id, previous.raw);
+          return;
+        }
+      }
+      void events.receive(event).catch(finish);
+    };
+    if (ch.readyState === "open" && !closed) channel = ch;
+  };
+  attach(channel);
+  peer.ondatachannel = ({ channel: incoming }) => {
+    if (closed || (incoming.label && incoming.label !== "events")) return;
+    attach(incoming);
+    if (incoming.readyState === "open") markReady();
   };
   stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
   return {
@@ -248,11 +388,11 @@ export function createDuplexPeer(
       await peer.setRemoteDescription({ type: "answer", sdp: answer_sdp });
       if (closed) return;
       // Keep the server's cancellation timer until the channel is usable.
-      if (channel.readyState !== "open")
+      if (!openChannels().length)
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(
             () => reject(new Error("Gemini Duplex data channel timed out")),
-            12000,
+            openingTimeout,
           );
           finishOpening = () => {
             clearTimeout(timer);
@@ -265,28 +405,28 @@ export function createDuplexPeer(
       receiptId = receipt;
       await renew();
     },
-    isOpen: () => channel.readyState === "open",
+    isOpen: () => !closed && openChannels().length > 0,
     sendResult(id: string, output: string, isError = false) {
-      if (channel.readyState !== "open") return false;
+      if (closed) return false;
       const result = events.result(id, output, isError);
       if (!result) return false;
-      channel.send(JSON.stringify(result));
-      return true;
+      return deliver(id, JSON.stringify(result));
     },
     close() {
       if (closed) return;
       closed = true;
       clearTimeout(heartbeat);
+      clearTimeout(fallbackTimer);
       finishOpening?.();
       events.reset();
-      if (!confirmed && channel.readyState === "open") {
-        closingTimer = setTimeout(release, 3000);
-        try {
-          channel.send(JSON.stringify({ event_type: "interaction.complete" }));
-          return;
-        } catch {
-          /* Fall back to cancellation on a detached connection. */
-        }
+      results.clear();
+      waiting.clear();
+      if (
+        !confirmed &&
+        send(JSON.stringify({ event_type: "interaction.complete" }))
+      ) {
+        if (!released) closingTimer = setTimeout(release, 3000);
+        return;
       }
       release();
     },
