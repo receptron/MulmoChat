@@ -100,6 +100,7 @@ export function createDuplexPeer(
   handlers: () => RealtimeSessionEventHandlers,
   onAudio: (stream: MediaStream) => void,
   onClose: (error?: unknown) => void,
+  onReady?: () => void,
 ) {
   const peer = new RTCPeerConnection();
   const channel = peer.createDataChannel("events");
@@ -110,13 +111,30 @@ export function createDuplexPeer(
   let credentials: { id: string; token: string } | undefined;
   let closingTimer: ReturnType<typeof setTimeout> | undefined;
   let released = false;
+  let receiptId: string | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const report = async (completed = false) => {
+    const response = await fetch("/api/start/google/duplex/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receipt: receiptId, completed }),
+      signal: AbortSignal.timeout(10000),
+      keepalive: completed,
+    });
+    if (!response.ok) throw new Error("Gemini Duplex session expired");
+  };
+  const notifyEnd = () => {
+    // A lost notification leaves the server fallback armed.
+    if (receiptId) void report(true).catch(() => {});
+  };
   function release() {
     if (released) return;
     released = true;
     clearTimeout(closingTimer);
     channel.close();
     peer.close();
-    if (!confirmed && credentials) void recover(credentials);
+    if (confirmed) notifyEnd();
+    else if (credentials) void recover(credentials);
   }
   async function recover({ id, token }: { id: string; token: string }) {
     try {
@@ -128,7 +146,7 @@ export function createDuplexPeer(
           ),
         )
       )
-        return;
+        return notifyEnd();
     } catch {
       /* Report the same warning as an unacknowledged cancellation. */
     }
@@ -155,6 +173,16 @@ export function createDuplexPeer(
   channel.onerror = () =>
     finish(new Error("Gemini Duplex data channel failed"));
   channel.onclose = () => (closed ? release() : finish());
+  // Mark the session active synchronously before dispatching any tools.
+  let ready = false;
+  const markReady = () => {
+    if (!ready && !closed) {
+      ready = true;
+      onReady?.();
+    }
+    finishOpening?.();
+  };
+  channel.onopen = markReady;
   channel.onmessage = ({ data }) => {
     if (closed) {
       try {
@@ -167,6 +195,7 @@ export function createDuplexPeer(
       }
       return;
     }
+    markReady();
     void events.receive(data).catch(finish);
   };
   stream.getAudioTracks().forEach((track) => peer.addTrack(track, stream));
@@ -213,19 +242,16 @@ export function createDuplexPeer(
             clearTimeout(timer);
             resolve();
           };
-          channel.onopen = finishOpening;
         });
       if (closed) return;
+      markReady();
       credentials = { id, token };
-      const accepted = await fetch("/api/start/google/duplex/receipt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ receipt }),
-        signal: AbortSignal.timeout(10000),
-      });
+      receiptId = receipt;
+      await report();
       if (closed) return;
-      if (!accepted.ok)
-        throw new Error("Gemini Duplex session expired during negotiation");
+      heartbeat = setInterval(() => {
+        if (channel.readyState === "open") void report().catch(finish);
+      }, 20000);
     },
     isOpen: () => channel.readyState === "open",
     sendResult(id: string, output: string, isError = false) {
@@ -238,6 +264,7 @@ export function createDuplexPeer(
     close() {
       if (closed) return;
       closed = true;
+      clearInterval(heartbeat);
       finishOpening?.();
       events.reset();
       if (!confirmed && channel.readyState === "open") {

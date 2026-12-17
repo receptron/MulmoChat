@@ -164,7 +164,11 @@ router.post(
   googleClient,
   requireTrustedOrigin,
   (req: Request, res: Response) => {
-    res.sendStatus(acceptDuplexReceipt(req.body?.receipt) ? 204 : 410);
+    res.sendStatus(
+      acceptDuplexReceipt(req.body?.receipt, req.body?.completed === true)
+        ? 204
+        : 410,
+    );
   },
 );
 

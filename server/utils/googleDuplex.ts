@@ -63,26 +63,35 @@ export async function createDuplexSession(
   }
 }
 
-// Keep cleanup responsibility until the client confirms WebRTC is ready.
-// Finishing the HTTP write alone does not mean the response arrived.
-const pending = new Map<string, ReturnType<typeof setTimeout>>();
+// An open channel renews a bounded timer. An acknowledgement alone never
+// removes the server fallback if the browser dies.
+const pending = new Map<
+  string,
+  { timer: ReturnType<typeof setTimeout>; connected: boolean }
+>();
 
-export function awaitDuplexReceipt(cleanup: () => void, timeout = 60000) {
+export function awaitDuplexReceipt(cleanup: () => void, timeout = 90000) {
   const receipt = randomUUID();
   const timer = setTimeout(() => {
     pending.delete(receipt);
     cleanup();
   }, timeout);
   timer.unref();
-  pending.set(receipt, timer);
+  pending.set(receipt, { timer, connected: false });
   return receipt;
 }
 
-export function acceptDuplexReceipt(receipt: unknown) {
+export function acceptDuplexReceipt(receipt: unknown, completed = false) {
   if (typeof receipt !== "string") return false;
-  const timer = pending.get(receipt);
-  if (!timer) return false;
-  clearTimeout(timer);
-  pending.delete(receipt);
+  const lease = pending.get(receipt);
+  if (!lease) return false;
+  if (completed) {
+    if (!lease.connected) return false;
+    clearTimeout(lease.timer);
+    pending.delete(receipt);
+  } else {
+    lease.connected = true;
+    lease.timer.refresh();
+  }
   return true;
 }

@@ -591,6 +591,9 @@ export function useGoogleLiveSession(
             stopChat();
             if (error) currentHandlers().onError?.(error);
           },
+          () => {
+            if (attempt === generation) chatActive.value = true;
+          },
         );
         duplex = session;
         await session.connect({
@@ -601,7 +604,7 @@ export function useGoogleLiveSession(
             ...tool,
           })),
         });
-        if (duplex === session) chatActive.value = true;
+
         return;
       }
 

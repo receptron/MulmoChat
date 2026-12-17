@@ -306,10 +306,12 @@ export function useToolResults(
         // Preserve finished work in the original list without selecting it,
         // resuming a sequence or sending it to a different conversation.
         if (
+          !executed.updating &&
           !executed.sequence &&
           !executed.cancelled &&
           executed.data !== undefined &&
-          originalResults === toolResults.value
+          originalResults === toolResults.value &&
+          !originalResults.some((item) => item.uuid === executed.uuid)
         )
           originalResults.push(executed);
         return { result: executed };

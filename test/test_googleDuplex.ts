@@ -111,6 +111,7 @@ it("creates a non-stored Duplex interaction and returns only scoped credentials"
 it("negotiates WebRTC with the scoped token and ends the interaction on stop", async (t) => {
   const sent: string[] = [];
   let closed = false;
+  let activated = false;
   const channel = {
     onmessage: (_event: { data: string }) => {},
     readyState: "open",
@@ -160,7 +161,8 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
         receipt: "r",
       });
     if (url === "/api/start/google/duplex/receipt") {
-      assert.deepEqual(JSON.parse(String(init.body)), { receipt: "r" });
+      assert.ok(activated);
+      assert.equal(JSON.parse(String(init.body)).receipt, "r");
       return new Response(null, { status: 204 });
     }
     const endpoint = new URL(url);
@@ -174,6 +176,9 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
     () => ({}),
     () => {},
     () => {},
+    () => {
+      activated = true;
+    },
   );
   await peer.connect({});
   assert.equal(peer.isOpen(), true);
@@ -248,12 +253,15 @@ it("releases a late microphone after stopping during permission prompt", async (
   assert.equal(session.connecting.value, false);
 });
 
-it("retains cleanup ownership until the browser confirms receipt", async () => {
+it("keeps cleanup armed across heartbeats until confirmed termination", async () => {
   let expired = 0;
   const received = awaitDuplexReceipt(() => expired++, 1);
+  assert.equal(acceptDuplexReceipt(received, true), false);
   assert.ok(acceptDuplexReceipt(received));
+  assert.ok(acceptDuplexReceipt(received, true));
   assert.equal(acceptDuplexReceipt(received), false);
   const lost = awaitDuplexReceipt(() => expired++, 1);
+  assert.ok(acceptDuplexReceipt(lost));
   await new Promise((resolve) => setTimeout(resolve, 15));
   assert.equal(expired, 1);
   assert.equal(acceptDuplexReceipt(lost), false);
