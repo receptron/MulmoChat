@@ -37,15 +37,13 @@ it("keeps user speech active through an overlapping acknowledgment", async () =>
     text?: string,
     transcription_type = "final",
   ) =>
-    events.receive(
-      JSON.stringify({
-        event_type: "output.transcript." + type,
-        source,
-        transcript_id: source,
-        text,
-        transcription_type,
-      }),
-    );
+    events.receive({
+      event_type: "output.transcript." + type,
+      source,
+      transcript_id: source,
+      text,
+      transcription_type,
+    });
   await emit("start", "user");
   await emit("start", "model");
   await emit("delta", "model", "uh", "interim");
@@ -64,14 +62,12 @@ it("matches overlapping tool results by call ID", async () => {
     },
   }));
   for (const id of ["a", "b", "a"])
-    await events.receive(
-      JSON.stringify({
-        event_type: "function_call",
-        call_id: id,
-        name: "lookup" + id,
-        arguments: { x: 1 },
-      }),
-    );
+    await events.receive({
+      event_type: "function_call",
+      call_id: id,
+      name: "lookup" + id,
+      arguments: { x: 1 },
+    });
   assert.deepEqual(calls, ['a{"x":1}', 'b{"x":1}']);
   assert.deepEqual(events.result("b", "ok"), {
     event_type: "function_result",
@@ -226,8 +222,32 @@ it("negotiates WebRTC with the scoped token and ends the interaction on stop", a
       result: { output: "sunny" },
     },
   ]);
+  const emitRemote = (id: string) =>
+    remote.onmessage({
+      data: new TextEncoder().encode(JSON.stringify({ ...call, call_id: id }))
+        .buffer,
+    });
+  emitRemote("slow");
+  remote.readyState = "closing";
+  assert.equal(peer.isOpen(), true);
+  assert.equal(peer.sendResult("slow", "cloudy"), true);
+  assert.deepEqual(sent.splice(0), ["function_result"]);
+  // A replay of the original result on the surviving channel needs no new execution.
+  channel.onmessage({ data: JSON.stringify(call) });
+  assert.deepEqual(sent.splice(0), ["function_result"]);
+  assert.equal(calls.length, 2);
   remote.readyState = "closed";
   remote.onclose();
+  const invalid = {
+    ...remote,
+    readyState: "open",
+    close: () => {
+      invalid.readyState = "closed";
+    },
+  };
+  incoming!({ channel: invalid });
+  invalid.onmessage({ data: new TextEncoder().encode("{").buffer });
+  assert.equal(invalid.readyState, "closed");
   assert.equal(peer.isOpen(), true);
   peer.close();
   assert.deepEqual(sent, ["interaction.complete"]);
