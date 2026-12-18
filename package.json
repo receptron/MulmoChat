@@ -64,7 +64,7 @@
     "@gui-chat-plugin/sequence": "0.7.2",
     "@gui-chat-plugin/set-image-style": "^2.1.0",
     "@gui-chat-plugin/shapescript": "^8.2.3",
-    "@gui-chat-plugin/spreadsheet": "^5.0.1",
+    "@gui-chat-plugin/spreadsheet": "^6.2.0",
     "@gui-chat-plugin/switch-role": "^2.1.0",
     "@gui-chat-plugin/text-response": "^2.1.0",
     "@gui-chat-plugin/tictactoe": "^2.1.1",
