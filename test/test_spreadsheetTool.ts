@@ -24,7 +24,7 @@ describe("shortSpreadsheetDefinition", () => {
   const properties = short.parameters?.properties ?? {};
   const names = (value?: object) => Object.keys(value ?? {}).sort();
 
-  it("offers every argument and field it names, so a package rename shows here", () => {
+  it("offers every argument and field it names", () => {
     assert.deepEqual(names(properties), [...SPREADSHEET_ARGUMENTS].sort());
     assert.deepEqual(
       names(properties.sheets?.items?.properties),
@@ -34,6 +34,22 @@ describe("shortSpreadsheetDefinition", () => {
       names(properties.edits?.items?.properties),
       [...EDIT_FIELDS].sort(),
     );
+  });
+
+  it("names only arguments and fields the package has", () => {
+    const whole = TOOL_DEFINITION.parameters?.properties ?? {};
+    const missing = (wanted: readonly string[], from?: object) =>
+      wanted.filter((name) => !Object.hasOwn(from ?? {}, name));
+    assert.deepEqual(missing(SPREADSHEET_ARGUMENTS, whole), []);
+    assert.deepEqual(
+      missing(SHEET_FIELDS, whole.sheets?.items?.properties),
+      [],
+    );
+    assert.deepEqual(missing(EDIT_FIELDS, whole.edits?.items?.properties), []);
+  });
+
+  it("shows rows only as the cells its schema takes", () => {
+    assert.doesNotMatch(properties.edits?.description ?? "", /null/);
   });
 
   it("keeps the tool's name and required arguments, and leaves the package's definition as it was", () => {
