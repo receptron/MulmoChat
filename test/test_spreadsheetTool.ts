@@ -7,6 +7,10 @@ import { pluginCore, TOOL_DEFINITION } from "@gui-chat-plugin/spreadsheet";
 import { PLUGIN_PACKAGES } from "../server/plugins/config";
 import { createFileOps } from "../server/plugins/fileOps";
 import {
+  convertToGoogleToolFormat,
+  type OpenAITool,
+} from "../src/utils/toolConverter";
+import {
   EDIT_FIELDS,
   SHEET_FIELDS,
   SPREADSHEET_ARGUMENTS,
@@ -41,8 +45,30 @@ describe("shortSpreadsheetDefinition", () => {
     assert.ok(TOOL_DEFINITION.parameters?.properties.simulate);
   });
 
-  it("stays small enough for a voice session", () => {
+  it("stays under its size limit", () => {
     assert.ok(JSON.stringify(short).length < MAX_DEFINITION_CHARACTERS);
+  });
+
+  it("holds no union or empty list Gemini's schema can't express", () => {
+    const visit = (value: unknown): void => {
+      if (typeof value !== "object" || value === null) return;
+      if (Array.isArray(value)) return value.forEach(visit);
+      const schema = value as Record<string, unknown>;
+      assert.equal(Object.hasOwn(schema, "oneOf"), false);
+      assert.notEqual(schema.type, "null");
+      if (schema.type === "array") assert.ok(schema.items);
+      Object.values(schema).forEach(visit);
+    };
+    visit(properties);
+  });
+
+  it("keeps its edit fields typed for Gemini Live", () => {
+    const [live] = convertToGoogleToolFormat([short as OpenAITool]);
+    const fields = live?.parameters.properties?.edits?.items?.properties ?? {};
+    assert.deepEqual(
+      Object.keys(fields).filter((name) => !fields[name]?.type),
+      ["v"],
+    );
   });
 
   it("answers a definition without parameters as it is", () => {
@@ -51,7 +77,7 @@ describe("shortSpreadsheetDefinition", () => {
   });
 });
 
-describe("presentSpreadsheet on the server", () => {
+describe("the spreadsheet package with the server's files", () => {
   let root = "";
   before(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), "mulmochat-spreadsheet-"));
@@ -83,13 +109,61 @@ describe("presentSpreadsheet on the server", () => {
     });
     assert.deepEqual(edited.data, { sheets: saved });
     assert.match(edited.message, /\[\[5,10\]\]/);
-    const loaded = await run({ kind: "loadSpreadsheet", path: saved });
-    assert.match(JSON.stringify(loaded.data), /"v":5/);
+    const load = async () =>
+      (await run({ kind: "loadSpreadsheet", path: saved })).data as {
+        sheets: { name: string; data: unknown[][] }[];
+        version: string;
+      };
+    const { sheets, version } = await load();
+    assert.deepEqual(sheets[0]?.data[0]?.[0], { v: 5 });
+
+    const save = { kind: "saveSpreadsheet", path: saved, baseVersion: version };
+    const byHand = [{ name: "Data", data: [[{ v: 7 }]] }];
+    await run({ ...save, sheets: byHand });
+    assert.deepEqual((await load()).sheets, byHand);
+    const stale = await run({ ...save, sheets });
+    assert.equal((stale.data as { conflict?: boolean }).conflict, true);
+    assert.deepEqual((await load()).sheets, byHand);
+  });
+
+  it("takes the edits the short definition describes", async () => {
+    const created = await run({
+      title: "T",
+      sheets: [{ name: "Data", data: [[{ v: "b" }], [{ v: "a" }]] }],
+    });
+    const edit = (edits: object[], values: string[]) =>
+      run({
+        title: "T",
+        path: (created.data as { sheets: unknown }).sheets,
+        edits,
+        values,
+      });
+    await edit(
+      [
+        { op: "sort", range: "Data!A1:A2", by: [{ column: "A" }] },
+        { op: "appendRows", sheet: "Data", rows: [[{ v: "c" }]] },
+      ],
+      [],
+    );
+    const edited = await edit(
+      [
+        { op: "replace", find: "c", replacement: "d", range: "Data!A1:A3" },
+        { op: "addSheet", name: "Archive" },
+        { op: "insertRows", range: "Data!1:1" },
+      ],
+      ["Data!A2:A4"],
+    );
+    const moved = await edit(
+      [{ op: "move", range: "Data!A2:A4", to: "Archive!B1" }],
+      ["Archive!B1:B3"],
+    );
+    assert.match(moved.message, /\[\["a"\],\["b"\],\["d"\]\]/);
+    assert.match(edited.message, /\[\["a"\],\["b"\],\["d"\]\]/);
   });
 
   it("answers help alone without data, which makes no card", async () => {
     const result = await run({ title: "Help", help: ["XLOOKUP"] });
     assert.equal(Object.hasOwn(result, "data"), false);
-    assert.match(result.message, /XLOOKUP/);
+    assert.match(result.message, /XLOOKUP \(.*arguments\)/);
   });
 });

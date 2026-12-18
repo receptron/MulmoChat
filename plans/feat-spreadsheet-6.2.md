@@ -12,12 +12,14 @@
 - `package.json`: `@gui-chat-plugin/spreadsheet` ^6.2.0.
 - `server/plugins/config.ts` and `src/tools/index.ts`: presentSpreadsheet runs on the server, as presentChart does.
 - `src/tools/spreadsheetTool.ts`: the definition the model gets, picked from the package's. The server runs the
-  package's `execute()`, so arguments left out still work, and the model reads about them through `help`.
+  package's `execute()`, so arguments left out still work, and the model reads about many of them through `help`. Its
+  unions are ones Gemini's schema can express.
+- No waiting message: the package's says a spreadsheet was created, also for an edit or a `help` call.
 - `docs/architecture.md`.
 
 ## Not needed
 
-A `help` call answers without `data`, and `useToolResults` already makes no card for such a result.
+A call with `help` alone answers without `data`, and `useToolResults` already makes no card for such a result.
 
 ## Left for later
 

@@ -143,6 +143,9 @@ const ServerSpreadsheetPlugin = {
       toolDefinition: shortSpreadsheetDefinition(
         SpreadsheetPlugin.plugin.toolDefinition,
       ),
+      // The package's says a spreadsheet was created, before the call runs:
+      // untrue for an edit, a help call and a failed one.
+      waitingMessage: undefined,
     },
     () => ({}),
   ),
