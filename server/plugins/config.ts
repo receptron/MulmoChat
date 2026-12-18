@@ -7,6 +7,7 @@ export const PLUGIN_PACKAGES: readonly string[] = [
   "@mulmochat-plugin/generate-image",
   "@gui-chat-plugin/edit-image",
   "@mulmoclaude/chart-plugin",
+  "@gui-chat-plugin/spreadsheet",
   "@mulmoclaude/markdown-plugin",
   "@mulmoclaude/html-plugin",
   "@gui-chat-plugin/shapescript",
