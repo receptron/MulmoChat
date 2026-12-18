@@ -14,6 +14,7 @@ import {
   EDIT_FIELDS,
   SHEET_FIELDS,
   SPREADSHEET_ARGUMENTS,
+  requireGuidance,
   shortSpreadsheetDefinition,
 } from "../src/tools/spreadsheetTool";
 
@@ -48,7 +49,7 @@ describe("shortSpreadsheetDefinition", () => {
     assert.deepEqual(missing(EDIT_FIELDS, whole.edits?.items?.properties), []);
   });
 
-  it("shows rows only as the cells its schema takes", () => {
+  it("never shows a null cell, which its schema refuses", () => {
     assert.doesNotMatch(properties.edits?.description ?? "", /null/);
   });
 
@@ -58,7 +59,9 @@ describe("shortSpreadsheetDefinition", () => {
       short.parameters?.required,
       TOOL_DEFINITION.parameters?.required,
     );
-    assert.ok(TOOL_DEFINITION.parameters?.properties.simulate);
+    const before = structuredClone(TOOL_DEFINITION);
+    shortSpreadsheetDefinition(TOOL_DEFINITION);
+    assert.deepEqual(TOOL_DEFINITION, before);
   });
 
   it("stays under its size limit", () => {
@@ -154,10 +157,15 @@ describe("the spreadsheet package with the server's files", () => {
         edits,
         values,
       });
+    assert.equal(requireGuidance(created), created);
     await edit(
       [
         { op: "sort", range: "Data!A1:A2", by: [{ column: "A" }] },
-        { op: "appendRows", sheet: "Data", rows: [[{ v: "c" }]] },
+        {
+          op: "appendRows",
+          sheet: "Data",
+          rows: [[{ v: "c", f: "@", s: { bold: true } }]],
+        },
       ],
       [],
     );
@@ -181,5 +189,6 @@ describe("the spreadsheet package with the server's files", () => {
     const result = await run({ title: "Help", help: ["XLOOKUP"] });
     assert.equal(Object.hasOwn(result, "data"), false);
     assert.match(result.message, /XLOOKUP \(.*arguments\)/);
+    assert.equal(requireGuidance(result).instructionsRequired, true);
   });
 });

@@ -52,7 +52,7 @@ import AkinatorPlugin from "guichat-plugin-akinator/vue";
 import AvatarPlugin from "@gui-chat-plugin/avatar/vue";
 import ChartPlugin from "@mulmoclaude/chart-plugin/vue";
 import { runOnServer } from "./serverPlugin";
-import { shortSpreadsheetDefinition } from "./spreadsheetTool";
+import { requireGuidance, shortSpreadsheetDefinition } from "./spreadsheetTool";
 import { wrapWithPluginRuntime } from "./pluginRuntime";
 import { withMulmoScriptHostAdapter } from "./mulmoScriptHost";
 import { RenderShapeScriptPlugin } from "./renderShapeScript";
@@ -136,20 +136,25 @@ const ServerChartPlugin = {
 // presentSpreadsheet runs on the server, which saves each workbook under
 // artifacts/spreadsheets/, so the model can change one in place (`path` and
 // `edits`) and its View loads and saves it through dispatch.
+const serverSpreadsheet = runOnServer(
+  {
+    ...SpreadsheetPlugin.plugin,
+    toolDefinition: shortSpreadsheetDefinition(
+      SpreadsheetPlugin.plugin.toolDefinition,
+    ),
+    // The package's says a spreadsheet was created, before the call runs:
+    // untrue for an edit, a help call and a failed one.
+    waitingMessage: undefined,
+    generatingMessage: "Working on the spreadsheet...",
+  },
+  () => ({}),
+);
 const ServerSpreadsheetPlugin = {
-  plugin: runOnServer(
-    {
-      ...SpreadsheetPlugin.plugin,
-      toolDefinition: shortSpreadsheetDefinition(
-        SpreadsheetPlugin.plugin.toolDefinition,
-      ),
-      // The package's says a spreadsheet was created, before the call runs:
-      // untrue for an edit, a help call and a failed one.
-      waitingMessage: undefined,
-      generatingMessage: "Working on the spreadsheet...",
-    },
-    () => ({}),
-  ),
+  plugin: {
+    ...serverSpreadsheet,
+    execute: async (...call: Parameters<typeof serverSpreadsheet.execute>) =>
+      requireGuidance(await serverSpreadsheet.execute(...call)),
+  },
 };
 
 // presentDocument runs on the server, which saves documents into the shared
