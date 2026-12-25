@@ -42,7 +42,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
     "@google/genai": "^2.32.0",
-    "@gui-chat-plugin/avatar": "^2.1.0",
+    "@gui-chat-plugin/avatar": "^2.1.1",
     "@gui-chat-plugin/avatarscript": "^0.7.2",
     "@gui-chat-plugin/brep": "^0.1.0",
     "@gui-chat-plugin/browse": "^2.1.0",
@@ -75,7 +75,7 @@
     "@mulmocast/types": "^2.25.0",
     "@mulmochat-plugin/generate-image": "^2.1.0",
     "@mulmochat-plugin/quiz": "^2.1.0",
-    "@mulmochat-plugin/summarize-pdf": "^2.1.0",
+    "@mulmochat-plugin/summarize-pdf": "^2.1.1",
     "@mulmochat-plugin/ui-image": "^0.4.1",
     "@mulmoclaude/chart-plugin": "^6.0.3",
     "@mulmoclaude/common": "^1.6.1",
