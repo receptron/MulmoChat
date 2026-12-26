@@ -88,7 +88,7 @@
     "@mulmoclaude/core": "^7.16.0",
     "@mulmoclaude/form-plugin": "^2.2.0",
     "@mulmoclaude/html-plugin": "^7.0.2",
-    "@mulmoclaude/markdown-plugin": "^9.0.3",
+    "@mulmoclaude/markdown-plugin": "^9.1.0",
     "@mulmoclaude/mulmoscript-plugin": "^8.0.1",
     "@mulmoclaude/x-plugin": "^1.0.6",
     "avatarscript": "^0.7.2",
