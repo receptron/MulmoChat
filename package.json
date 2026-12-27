@@ -121,7 +121,8 @@
   "resolutions": {
     "@xmldom/xmldom": "^0.9.12",
     "lodash-es": "^4.18.1",
-    "yauzl": "^3.4.0"
+    "yauzl": "^3.4.0",
+    "**/readdir-glob/minimatch": "^11.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
