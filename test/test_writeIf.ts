@@ -1,0 +1,186 @@
+// FileOps.writeIf (gui-chat-protocol 2.4) on the real file system: the token is
+// the hash of the stored bytes, a stale token or an existing file loses with a
+// conflict and writes nothing, racing writers have exactly one winner, a name
+// differing only in case cannot overwrite on a case-insensitive disk, and the
+// containment guard still applies.
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { isWriteConflictError, type FileOps } from "gui-chat-protocol";
+import { sha256Hex } from "../server/plugins/conditionalWrite";
+import {
+  collectFileChanges,
+  trackFileChanges,
+} from "../server/plugins/fileChanges";
+import { createFileOps } from "../server/plugins/fileOps";
+
+const FIRST = '{"v":1}';
+const SECOND = '{"v":2}';
+const RACERS = 8;
+const CONFLICT = "conflict";
+
+let root = "";
+let files: FileOps;
+
+/** The hash `writeIf` returned, or CONFLICT when it lost with a recognisable conflict. */
+async function outcome(
+  run: () => Promise<{ sha256: string }>,
+): Promise<string> {
+  try {
+    return (await run()).sha256;
+  } catch (error) {
+    assert.ok(isWriteConflictError(error), String(error));
+    return CONFLICT;
+  }
+}
+
+function writeIf(
+  rel: string,
+  content: string,
+  expect: { sha256: string } | "absent",
+) {
+  assert.ok(files.writeIf);
+  return files.writeIf(rel, content, expect);
+}
+
+const hashOf = (text: string): string =>
+  sha256Hex(new TextEncoder().encode(text));
+
+/** Files left in a folder: no temporary file may outlive a call. */
+const entries = async (rel: string): Promise<string[]> =>
+  (await readdir(path.join(root, rel))).sort();
+
+before(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "mulmochat-writeif-"));
+  files = createFileOps(() => root, "test");
+});
+
+after(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe("writeIf", () => {
+  it("creates when absent, makes folders, and returns the stored bytes' hash", async () => {
+    const written = await writeIf("a/new.json", FIRST, "absent");
+    assert.equal(written.sha256, hashOf(FIRST));
+    assert.equal(await readFile(path.join(root, "a/new.json"), "utf8"), FIRST);
+    assert.deepEqual(await entries("a"), ["new.json"]);
+  });
+
+  it("replaces only when the token is the stored bytes' hash", async () => {
+    const first = await writeIf("b.json", FIRST, "absent");
+    const second = await writeIf("b.json", SECOND, first);
+    assert.equal(await files.read("b.json"), SECOND);
+    assert.equal(second.sha256, hashOf(SECOND));
+  });
+
+  it("a stale token, a missing file or an existing file loses and writes nothing", async () => {
+    const first = await writeIf("c.json", FIRST, "absent");
+    await files.write("c.json", SECOND);
+    assert.equal(
+      await outcome(() => writeIf("c.json", FIRST, first)),
+      CONFLICT,
+    );
+    assert.equal(
+      await outcome(() => writeIf("c.json", FIRST, "absent")),
+      CONFLICT,
+    );
+    assert.equal(
+      await outcome(() => writeIf("gone.json", FIRST, first)),
+      CONFLICT,
+    );
+    assert.equal(await files.read("c.json"), SECOND);
+    assert.equal(await files.exists("gone.json"), false);
+  });
+
+  it("of racing creates exactly one wins, and no temporary file is left", async () => {
+    const results = await Promise.all(
+      Array.from({ length: RACERS }, (_, index) =>
+        outcome(() => writeIf("race/x.json", `{"w":${index}}`, "absent")),
+      ),
+    );
+    assert.equal(results.filter((result) => result !== CONFLICT).length, 1);
+    assert.deepEqual(await entries("race"), ["x.json"]);
+  });
+
+  it("of racing writes of different bytes on one token exactly one wins", async () => {
+    const first = await writeIf("d.json", FIRST, "absent");
+    const results = await Promise.all(
+      Array.from({ length: RACERS }, (_, index) =>
+        outcome(() => writeIf("d.json", `{"r":${index}}`, first)),
+      ),
+    );
+    const winners = results.filter((result) => result !== CONFLICT);
+    assert.equal(winners.length, 1);
+    assert.equal(hashOf(await files.read("d.json")), winners[0]);
+  });
+
+  it("does not create a name that differs only in case from an existing file on a case-insensitive disk", async () => {
+    await writeIf("Case.json", FIRST, "absent");
+    const insensitive = await files.exists("case.json");
+    const result = await outcome(() => writeIf("case.json", SECOND, "absent"));
+    if (insensitive) {
+      assert.equal(result, CONFLICT);
+      assert.equal(await files.read("Case.json"), FIRST);
+    } else {
+      assert.notEqual(result, CONFLICT);
+    }
+  });
+
+  // Creating a symlink needs a privilege Windows runners may not grant.
+  it(
+    "writes through a symlink inside the root and refuses one that leaves it",
+    { skip: process.platform === "win32" },
+    async () => {
+      const target = await writeIf("real.json", FIRST, "absent");
+      await symlink(path.join(root, "real.json"), path.join(root, "link.json"));
+      await writeIf("link.json", SECOND, target);
+      assert.equal(
+        await readFile(path.join(root, "real.json"), "utf8"),
+        SECOND,
+      );
+      const outside = await mkdtemp(path.join(tmpdir(), "mulmochat-outside-"));
+      try {
+        await writeFile(path.join(outside, "x.json"), FIRST);
+        await symlink(outside, path.join(root, "escape"));
+        await assert.rejects(
+          writeIf("escape/x.json", SECOND, { sha256: hashOf(FIRST) }),
+          /escapes its root/,
+        );
+        await assert.rejects(
+          writeIf("../x.json", SECOND, "absent"),
+          /escapes its root/,
+        );
+        assert.equal(
+          await readFile(path.join(outside, "x.json"), "utf8"),
+          FIRST,
+        );
+      } finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("is recorded as a change by the tracker, and only when it wrote", async () => {
+    const tracked = trackFileChanges(files, "artifacts");
+    assert.ok(tracked.writeIf);
+    const conditional = tracked.writeIf;
+    const created = await collectFileChanges(() =>
+      conditional("t.json", FIRST, "absent"),
+    );
+    assert.deepEqual(created.changed, ["artifacts/t.json"]);
+    const lost = await collectFileChanges(() =>
+      outcome(() => conditional("t.json", FIRST, "absent")),
+    );
+    assert.deepEqual([lost.result, lost.changed], [CONFLICT, []]);
+  });
+});

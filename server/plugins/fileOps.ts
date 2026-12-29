@@ -14,6 +14,8 @@ import fs from "fs/promises";
 import { realpathSync } from "node:fs";
 import path from "path";
 import type { FileOps } from "gui-chat-protocol";
+import { writeIfAt } from "./conditionalWrite.js";
+import { withFileLock } from "./fileLock.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -76,16 +78,31 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     return { root, abs };
   };
 
-  const safeAbs = async (rel: string): Promise<string> => {
+  /** `abs` as given, and `real` with symlinks resolved: the file's identity. */
+  const resolved = async (
+    rel: string,
+  ): Promise<{ abs: string; real: string }> => {
     const { root, abs } = lexicalAbs(rel);
-    const [realRoot, realAbs] = await Promise.all([
+    const [realRoot, real] = await Promise.all([
       realpathAllowingMissing(root),
       realpathAllowingMissing(abs),
     ]);
-    if (!isWithin(realRoot, realAbs)) {
+    if (!isWithin(realRoot, real)) {
       throw new Error(`${label} path escapes its root via symlink: ${rel}`);
     }
-    return abs;
+    return { abs, real };
+  };
+
+  const safeAbs = async (rel: string): Promise<string> =>
+    (await resolved(rel)).abs;
+
+  /** Runs `step` holding the lock of the file `rel` names, whichever key named it. */
+  const locked = async <T>(
+    rel: string,
+    step: (at: { abs: string; real: string }) => Promise<T>,
+  ): Promise<T> => {
+    const at = await resolved(rel);
+    return withFileLock(normalize(at.real), () => step(at));
   };
 
   return {
@@ -96,9 +113,10 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       return new Uint8Array(await fs.readFile(await safeAbs(rel)));
     },
     async write(rel, content) {
-      const abs = await safeAbs(rel);
-      await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.writeFile(abs, content);
+      await locked(rel, async ({ abs }) => {
+        await fs.mkdir(path.dirname(abs), { recursive: true });
+        await fs.writeFile(abs, content);
+      });
     },
     async readDir(rel) {
       return fs.readdir(await safeAbs(rel));
@@ -118,7 +136,11 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       }
     },
     async unlink(rel) {
-      await fs.rm(await safeAbs(rel), { force: true });
+      await locked(rel, ({ abs }) => fs.rm(abs, { force: true }));
     },
+    // The real path, so a symlink inside the root is written through, as
+    // `write` does, rather than replaced by the new file.
+    writeIf: (rel, content, expect) =>
+      locked(rel, ({ real }) => writeIfAt(real, rel, content, expect)),
   };
 }
