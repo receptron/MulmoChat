@@ -3,7 +3,7 @@
 // next, and steps on different keys do not wait for each other.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { withFileLock } from "../server/plugins/fileLock";
+import { lockKey, withFileLock } from "../server/plugins/fileLock";
 
 const KEY = "/workspace/artifacts/data/x.csv";
 const OTHER = "/workspace/artifacts/data/y.csv";
@@ -50,5 +50,13 @@ describe("withFileLock", () => {
     assert.equal(await withFileLock(OTHER, async () => "free"), "free");
     held.resolve();
     await blocked;
+  });
+});
+
+describe("lockKey", () => {
+  it("folds case and Unicode form, so aliases of a missing name share a queue", () => {
+    assert.equal(lockKey("/w/Data/X.csv"), lockKey("/w/data/x.csv"));
+    assert.equal(lockKey("/w/caf\u00e9.csv"), lockKey("/w/cafe\u0301.csv"));
+    assert.notEqual(lockKey("/w/a.csv"), lockKey("/w/b.csv"));
   });
 });

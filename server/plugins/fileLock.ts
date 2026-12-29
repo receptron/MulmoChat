@@ -8,6 +8,12 @@
 
 const tails = new Map<string, Promise<unknown>>();
 
+/** The lock key of a real path. A missing leaf or folder keeps the caller's
+ *  spelling, so case and Unicode form are folded on every platform: names a
+ *  case-sensitive disk keeps apart only share a queue, which costs a wait. */
+export const lockKey = (realPath: string): string =>
+  realPath.normalize("NFC").toLowerCase();
+
 /** Runs `step` after every earlier step queued on `key` has settled. */
 export async function withFileLock<T>(
   key: string,

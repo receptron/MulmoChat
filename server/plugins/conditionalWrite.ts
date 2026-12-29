@@ -35,7 +35,8 @@ async function readOrNull(target: string): Promise<Uint8Array | null> {
   try {
     return new Uint8Array(await fs.readFile(target));
   } catch (error) {
-    if (hasCode(error, "ENOENT")) return null;
+    // ENOTDIR: a folder on the way is now a file, so the file is gone too.
+    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) return null;
     throw error;
   }
 }

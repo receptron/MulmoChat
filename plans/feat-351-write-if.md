@@ -6,7 +6,7 @@ gui-chat-protocol 2.4.0 adds an optional conditional write, `FileOps.writeIf`. `
 
 ## Approach
 
-- `server/plugins/fileLock.ts`: one queue per file for the whole process, keyed by the resolved real path (`normalize`, so win32 folds case). `writeIf`, `write` and `unlink` all take it, so a conditional write never interleaves with another write to the same file, through either `workspaceFileOps` or `artifactsFileOps` (they overlap). The last step on a key removes it, so the map stays small. This relies on one process owning the workspace, which MulmoChat's server does.
+- `server/plugins/fileLock.ts`: one queue per file for the whole process, keyed by the resolved real path with case and Unicode form folded on every platform (a missing name keeps the caller's spelling). `writeIf`, `write` and `unlink` all take it, so a conditional write never interleaves with another write to the same file, through either `workspaceFileOps` or `artifactsFileOps` (they overlap). The last step on a key removes it, so the map stays small. This relies on one process owning the workspace, which MulmoChat's server does.
 - `server/plugins/conditionalWrite.ts`, `writeIfAt`:
   - `"absent"`: write a hidden temporary sibling, then `link()` it into place. `link()` refuses an existing name, including one differing only in case on a case-insensitive disk, so a create can never overwrite.
   - `{ sha256 }`: read the stored bytes, compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.

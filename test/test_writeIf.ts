@@ -25,7 +25,7 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps } from "../server/plugins/fileOps";
-import { withFileLock } from "../server/plugins/fileLock";
+import { lockKey, withFileLock } from "../server/plugins/fileLock";
 
 const FIRST = '{"v":1}';
 const SECOND = '{"v":2}';
@@ -237,7 +237,7 @@ describe("writeIf", () => {
       );
       let release = (): void => undefined;
       const held = withFileLock(
-        realpathSync.native(path.join(root, "target.json")),
+        lockKey(realpathSync.native(path.join(root, "target.json"))),
         () => new Promise<void>((done) => (release = done)),
       );
       const pending = outcome(() => writeIf("via.json", SECOND, first));
@@ -250,4 +250,31 @@ describe("writeIf", () => {
       assert.equal(await files.exists("via.json"), false);
     },
   );
+
+  it("a replace under a folder that became a file loses with a conflict", async () => {
+    await files.write("plain.json", FIRST);
+    assert.equal(
+      await outcome(() =>
+        writeIf("plain.json/x.json", SECOND, { sha256: hashOf(FIRST) }),
+      ),
+      CONFLICT,
+    );
+    assert.equal(await files.read("plain.json"), FIRST);
+  });
+
+  it("serialises an ordinary write and a writeIf that spell a missing name differently", async () => {
+    let release = (): void => undefined;
+    const held = withFileLock(
+      lockKey(path.join(realpathSync.native(root), "spell", "x.json")),
+      () => new Promise<void>((done) => (release = done)),
+    );
+    const ordinary = files.write("Spell/X.json", FIRST);
+    const conditional = outcome(() =>
+      writeIf("spell/x.json", SECOND, "absent"),
+    );
+    await new Promise((done) => setTimeout(done, QUEUE_SETTLE_MS));
+    assert.equal(await files.exists("spell/x.json"), false);
+    release();
+    await Promise.all([held, ordinary, conditional]);
+  });
 });

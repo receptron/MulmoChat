@@ -15,7 +15,7 @@ import { realpathSync } from "node:fs";
 import path from "path";
 import type { FileOps } from "gui-chat-protocol";
 import { writeIfAt } from "./conditionalWrite.js";
-import { withFileLock } from "./fileLock.js";
+import { lockKey, withFileLock } from "./fileLock.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -107,10 +107,10 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     if (attempt > MAX_SYMLINK_DEPTH) {
       throw new Error(`${label} path keeps changing: ${rel}`);
     }
-    const key = normalize((await resolved(rel)).real);
+    const key = lockKey((await resolved(rel)).real);
     const outcome = await withFileLock(key, async () => {
       const at = await resolved(rel);
-      return normalize(at.real) === key ? { done: await step(at) } : null;
+      return lockKey(at.real) === key ? { done: await step(at) } : null;
     });
     return outcome ? outcome.done : locked(rel, step, attempt + 1);
   };
