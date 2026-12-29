@@ -5,12 +5,15 @@
 // containment guard still applies.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import {
+  link,
   mkdtemp,
   readdir,
   readFile,
   rm,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,11 +25,15 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps } from "../server/plugins/fileOps";
+import { withFileLock } from "../server/plugins/fileLock";
 
 const FIRST = '{"v":1}';
 const SECOND = '{"v":2}';
 const RACERS = 8;
 const CONFLICT = "conflict";
+// Near the common 255-byte limit for one path component.
+const LONG_NAME_LENGTH = 240;
+const QUEUE_SETTLE_MS = 50;
 
 let root = "";
 let files: FileOps;
@@ -183,4 +190,64 @@ describe("writeIf", () => {
     );
     assert.deepEqual([lost.result, lost.changed], [CONFLICT, []]);
   });
+
+  it("refuses to replace a file that has other hard links, and changes nothing", async () => {
+    const first = await writeIf("hard.json", FIRST, "absent");
+    await link(
+      path.join(root, "hard.json"),
+      path.join(root, "hard-alias.json"),
+    );
+    await assert.rejects(
+      writeIf("hard.json", SECOND, first),
+      /other hard links/,
+    );
+    await assert.rejects(
+      writeIf("hard-alias.json", SECOND, first),
+      /other hard links/,
+    );
+    assert.equal(await files.read("hard.json"), FIRST);
+    assert.equal(await files.read("hard-alias.json"), FIRST);
+  });
+
+  it("creates and replaces a name near the file system's limit", async () => {
+    const name = `${"n".repeat(LONG_NAME_LENGTH)}.json`;
+    const first = await writeIf(name, FIRST, "absent");
+    await writeIf(name, SECOND, first);
+    assert.equal(await files.read(name), SECOND);
+  });
+
+  it("a replace that loses creates no folder", async () => {
+    assert.equal(
+      await outcome(() =>
+        writeIf("nodir/x.json", FIRST, { sha256: hashOf(FIRST) }),
+      ),
+      CONFLICT,
+    );
+    assert.equal(await files.exists("nodir"), false);
+  });
+
+  it(
+    "a write queued behind a symlink that is removed meanwhile does not follow the old target",
+    { skip: process.platform === "win32" },
+    async () => {
+      const first = await writeIf("target.json", FIRST, "absent");
+      await symlink(
+        path.join(root, "target.json"),
+        path.join(root, "via.json"),
+      );
+      let release = (): void => undefined;
+      const held = withFileLock(
+        realpathSync.native(path.join(root, "target.json")),
+        () => new Promise<void>((done) => (release = done)),
+      );
+      const pending = outcome(() => writeIf("via.json", SECOND, first));
+      await new Promise((done) => setTimeout(done, QUEUE_SETTLE_MS));
+      await unlink(path.join(root, "via.json"));
+      release();
+      await held;
+      assert.equal(await pending, CONFLICT);
+      assert.equal(await files.read("target.json"), FIRST);
+      assert.equal(await files.exists("via.json"), false);
+    },
+  );
 });

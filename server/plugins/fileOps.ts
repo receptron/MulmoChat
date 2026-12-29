@@ -96,13 +96,23 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
   const safeAbs = async (rel: string): Promise<string> =>
     (await resolved(rel)).abs;
 
-  /** Runs `step` holding the lock of the file `rel` names, whichever key named it. */
+  /** Runs `step` holding the lock of the file `rel` names, whichever key
+   *  named it. The path is resolved again once the lock is held: if a symlink
+   *  changed while waiting, the step queues again under the new target. */
   const locked = async <T>(
     rel: string,
     step: (at: { abs: string; real: string }) => Promise<T>,
+    attempt = 0,
   ): Promise<T> => {
-    const at = await resolved(rel);
-    return withFileLock(normalize(at.real), () => step(at));
+    if (attempt > MAX_SYMLINK_DEPTH) {
+      throw new Error(`${label} path keeps changing: ${rel}`);
+    }
+    const key = normalize((await resolved(rel)).real);
+    const outcome = await withFileLock(key, async () => {
+      const at = await resolved(rel);
+      return normalize(at.real) === key ? { done: await step(at) } : null;
+    });
+    return outcome ? outcome.done : locked(rel, step, attempt + 1);
   };
 
   return {
