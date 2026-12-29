@@ -11,7 +11,7 @@ gui-chat-protocol 2.4.0 adds an optional conditional write, `FileOps.writeIf`. `
   - `"absent"`: write a hidden temporary sibling, then `link()` it into place. `link()` refuses an existing name, including one differing only in case on a case-insensitive disk, so a create can never overwrite.
   - `{ sha256 }`: read the stored bytes (a missing file, one under a file, or a folder in its place is a conflict); refuse a file with other hard links; compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.
   - A mismatch or an existing file rejects with gui-chat-protocol's `WriteConflictError`, and nothing is written. Temporary files are always removed.
-- `createFileOps`: `resolved()` returns the path and its real path. `writeIf` writes at the real path, so a symlink inside the root is written through as `write` does. Containment checks are unchanged.
+- `createFileOps` gains `writeIf`. It resolves paths with the OS's `realpath` only (a replace: the file; a create: its folder, then the name), never the resolver's guess for a missing path, so a dangling symlink cannot redirect it to another file; the result is checked against the root again. A symlink inside the root is written through, as `write` does.
 - `trackFileChanges` records a successful `writeIf` like `write`.
 - `write` itself stays a plain `writeFile` (now under the lock); making it atomic is out of scope.
 

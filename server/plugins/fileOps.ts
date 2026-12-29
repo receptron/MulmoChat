@@ -93,6 +93,13 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     return { abs, real };
   };
 
+  const requireInside = async (rel: string, real: string): Promise<void> => {
+    const realRoot = await realpathAllowingMissing(path.resolve(rootFor()));
+    if (!isWithin(realRoot, real)) {
+      throw new Error(`${label} path escapes its root via symlink: ${rel}`);
+    }
+  };
+
   const safeAbs = async (rel: string): Promise<string> =>
     (await resolved(rel)).abs;
 
@@ -139,6 +146,10 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     // The real path, so a symlink inside the root is written through, as
     // `write` does, rather than replaced by the new file.
     writeIf: (rel, content, expect) =>
-      locked(rel, ({ real }) => writeIfAt(real, rel, content, expect)),
+      locked(rel, ({ abs }) =>
+        writeIfAt(abs, rel, content, expect, (real) =>
+          requireInside(rel, real),
+        ),
+      ),
   };
 }

@@ -1,6 +1,7 @@
 // gui-chat-protocol FileOps.writeIf (2.4): write only if the stored file is
-// still the one the caller decided on. Called with the file lock held (see
-// fileLock.ts), on the real path the rooted FileOps resolved.
+// still the one the caller decided on. Called with the write lock held (see
+// fileLock.ts) on the rooted FileOps's lexical path, which it resolves with
+// the OS's realpath only: a guessed resolution could name another file.
 //
 // A create is exclusive on disk: the bytes go to a temporary file that is then
 // hard-linked into place, and link() refuses a name that exists, including one
@@ -63,12 +64,39 @@ async function viaTemporary(
   }
 }
 
+/** Throws unless a path the OS resolved lies inside the plugin's root. */
+export type RequireInside = (realPath: string) => Promise<void>;
+
+async function existsAsEntry(target: string): Promise<boolean> {
+  try {
+    await fs.lstat(target);
+    return true;
+  } catch (error) {
+    if (MISSING_FILE_CODES.has(errorCode(error))) return false;
+    throw error;
+  }
+}
+
+/** The OS's own resolution of `abs`'s folder, joined with its name: a name
+ *  that exists in any form, a dangling symlink included, is left in place. */
+async function createTarget(
+  abs: string,
+  inside: RequireInside,
+): Promise<string> {
+  await fs.mkdir(path.dirname(abs), { recursive: true });
+  const folder = await fs.realpath(path.dirname(abs));
+  await inside(folder);
+  return path.join(folder, path.basename(abs));
+}
+
 async function createExclusive(
-  target: string,
+  abs: string,
   rel: string,
   bytes: Uint8Array,
+  inside: RequireInside,
 ): Promise<void> {
-  await fs.mkdir(path.dirname(target), { recursive: true });
+  const target = await createTarget(abs, inside);
+  if (await existsAsEntry(target)) throw new WriteConflictError(rel);
   await viaTemporary(target, bytes, async (temporary) => {
     try {
       await fs.link(temporary, target);
@@ -92,14 +120,27 @@ async function refuseHardLinked(target: string, rel: string): Promise<void> {
   }
 }
 
+/** The OS's own resolution of `abs`, or null when it names no file. */
+async function realFileOrNull(abs: string): Promise<string | null> {
+  try {
+    return await fs.realpath(abs);
+  } catch (error) {
+    if (MISSING_FILE_CODES.has(errorCode(error))) return null;
+    throw error;
+  }
+}
+
 async function replaceIfSame(
-  target: string,
+  abs: string,
   rel: string,
   bytes: Uint8Array,
   sha256: string,
+  inside: RequireInside,
 ): Promise<void> {
-  const stored = await readOrNull(target);
-  if (stored === null || sha256Hex(stored) !== sha256) {
+  const target = await realFileOrNull(abs);
+  if (target !== null) await inside(target);
+  const stored = target === null ? null : await readOrNull(target);
+  if (target === null || stored === null || sha256Hex(stored) !== sha256) {
     throw new WriteConflictError(rel);
   }
   await refuseHardLinked(target, rel);
@@ -108,15 +149,17 @@ async function replaceIfSame(
   );
 }
 
-/** Writes `content` to `target` if it matches `expect`; `rel` names it in a conflict. */
+/** Writes `content` at `abs` if it matches `expect`; `rel` names it in a
+ *  conflict. Only paths the OS itself resolves are written, never a guess. */
 export async function writeIfAt(
-  target: string,
+  abs: string,
   rel: string,
   content: string | Uint8Array,
   expect: WriteExpectation,
+  inside: RequireInside,
 ): Promise<{ sha256: string }> {
   const bytes = toBytes(content);
-  if (expect === "absent") await createExclusive(target, rel, bytes);
-  else await replaceIfSame(target, rel, bytes, expect.sha256);
+  if (expect === "absent") await createExclusive(abs, rel, bytes, inside);
+  else await replaceIfSame(abs, rel, bytes, expect.sha256, inside);
   return { sha256: sha256Hex(bytes) };
 }

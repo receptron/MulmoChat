@@ -6,6 +6,7 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  chmod,
   link,
   mkdtemp,
   readdir,
@@ -18,7 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isWriteConflictError, type FileOps } from "gui-chat-protocol";
-import { sha256Hex } from "../server/plugins/conditionalWrite";
+import { sha256Hex, writeIfAt } from "../server/plugins/conditionalWrite";
 import {
   collectFileChanges,
   trackFileChanges,
@@ -33,6 +34,8 @@ const CONFLICT = "conflict";
 // Near the common 255-byte limit for one path component.
 const LONG_NAME_LENGTH = 240;
 const QUEUE_SETTLE_MS = 50;
+const READ_ONLY_FOLDER = 0o555;
+const WRITABLE_FOLDER = 0o755;
 
 let root = "";
 let files: FileOps;
@@ -291,5 +294,78 @@ describe("writeIf", () => {
       await outcome(() => writeIf("became-dir.json", SECOND, first)),
       CONFLICT,
     );
+  });
+
+  it(
+    "a replace through a dangling symlink loses and never writes the file a guess would name",
+    { skip: process.platform === "win32" },
+    async () => {
+      const first = await writeIf("guess.json", FIRST, "absent");
+      await symlink(
+        "missing-folder/../guess.json",
+        path.join(root, "dangling.json"),
+      );
+      assert.equal(
+        await outcome(() => writeIf("dangling.json", SECOND, first)),
+        CONFLICT,
+      );
+      assert.equal(await files.read("guess.json"), FIRST);
+    },
+  );
+
+  it(
+    "a create over a dangling symlink loses and leaves the link",
+    { skip: process.platform === "win32" },
+    async () => {
+      await symlink("nowhere.json", path.join(root, "dangling-create.json"));
+      assert.equal(
+        await outcome(() => writeIf("dangling-create.json", FIRST, "absent")),
+        CONFLICT,
+      );
+      assert.equal(await files.exists("nowhere.json"), false);
+    },
+  );
+
+  it(
+    "a create of an existing file loses with a conflict even where nothing could be staged",
+    { skip: process.platform === "win32" },
+    async () => {
+      await writeIf("locked/kept.json", FIRST, "absent");
+      await chmod(path.join(root, "locked"), READ_ONLY_FOLDER);
+      try {
+        assert.equal(
+          await outcome(() => writeIf("locked/kept.json", SECOND, "absent")),
+          CONFLICT,
+        );
+      } finally {
+        await chmod(path.join(root, "locked"), WRITABLE_FOLDER);
+      }
+      assert.equal(await files.read("locked/kept.json"), FIRST);
+    },
+  );
+});
+
+describe("writeIfAt", () => {
+  const refuse = async (): Promise<void> => {
+    throw new Error("outside the root");
+  };
+
+  it("asks for the OS-resolved folder of a create, and writes nothing when refused", async () => {
+    const abs = path.join(root, "refused-create.json");
+    await assert.rejects(
+      writeIfAt(abs, "refused-create.json", FIRST, "absent", refuse),
+      /outside the root/,
+    );
+    assert.equal(await files.exists("refused-create.json"), false);
+  });
+
+  it("asks for the OS-resolved file of a replace, and writes nothing when refused", async () => {
+    const first = await writeIf("refused-replace.json", FIRST, "absent");
+    const abs = path.join(root, "refused-replace.json");
+    await assert.rejects(
+      writeIfAt(abs, "refused-replace.json", SECOND, first, refuse),
+      /outside the root/,
+    );
+    assert.equal(await files.read("refused-replace.json"), FIRST);
   });
 });
