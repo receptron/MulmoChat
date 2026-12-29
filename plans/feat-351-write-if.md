@@ -6,10 +6,10 @@ gui-chat-protocol 2.4.0 adds an optional conditional write, `FileOps.writeIf`. `
 
 ## Approach
 
-- `server/plugins/fileLock.ts`: one queue per file for the whole process, keyed by the resolved real path with case and Unicode form folded on every platform (a missing name keeps the caller's spelling). `writeIf`, `write` and `unlink` all take it, so a conditional write never interleaves with another write to the same file, through either `workspaceFileOps` or `artifactsFileOps` (they overlap). The last step on a key removes it, so the map stays small. This relies on one process owning the workspace, which MulmoChat's server does.
+- `server/plugins/fileLock.ts`: one write queue for the whole process. `writeIf`, `write` and `unlink` all take it, so a conditional write never interleaves with another write, through either `workspaceFileOps` or `artifactsFileOps` (they overlap). It is one queue rather than one per file because a file has names a key cannot reliably fold: the disk's case rules, Unicode forms, hard links and symlinks. Plugin writes are small and MulmoChat serves one user, so the wait is cheap. This relies on one process owning the workspace, which MulmoChat's server does. The path is resolved once the lock is held, so a symlink changed while waiting is seen.
 - `server/plugins/conditionalWrite.ts`, `writeIfAt`:
   - `"absent"`: write a hidden temporary sibling, then `link()` it into place. `link()` refuses an existing name, including one differing only in case on a case-insensitive disk, so a create can never overwrite.
-  - `{ sha256 }`: read the stored bytes, compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.
+  - `{ sha256 }`: read the stored bytes (a missing file, one under a file, or a folder in its place is a conflict); refuse a file with other hard links; compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.
   - A mismatch or an existing file rejects with gui-chat-protocol's `WriteConflictError`, and nothing is written. Temporary files are always removed.
 - `createFileOps`: `resolved()` returns the path and its real path. `writeIf` writes at the real path, so a symlink inside the root is written through as `write` does. Containment checks are unchanged.
 - `trackFileChanges` records a successful `writeIf` like `write`.
@@ -24,5 +24,6 @@ gui-chat-protocol 2.4.0 adds an optional conditional write, `FileOps.writeIf`. `
   - a case-only alias on a case-insensitive disk;
   - symlinks inside the root written through, and escapes refused;
   - change tracking.
-- `test/test_fileLock.ts` covers order, a failure not blocking the next step, and independent keys.
+- `test/test_fileLock.ts` covers order and a failure not blocking the next step.
+- Backslashes in `rel` are not converted (spec Path conventions); that is older than this change and affects every operation, tracked in #352.
 - `yarn format`, `lint`, `typecheck`, `test`; CI builds.

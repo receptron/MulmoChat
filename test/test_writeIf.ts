@@ -5,7 +5,6 @@
 // containment guard still applies.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { realpathSync } from "node:fs";
 import {
   link,
   mkdtemp,
@@ -25,7 +24,7 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps } from "../server/plugins/fileOps";
-import { lockKey, withFileLock } from "../server/plugins/fileLock";
+import { withWriteLock } from "../server/plugins/fileLock";
 
 const FIRST = '{"v":1}';
 const SECOND = '{"v":2}';
@@ -236,8 +235,7 @@ describe("writeIf", () => {
         path.join(root, "via.json"),
       );
       let release = (): void => undefined;
-      const held = withFileLock(
-        lockKey(realpathSync.native(path.join(root, "target.json"))),
+      const held = withWriteLock(
         () => new Promise<void>((done) => (release = done)),
       );
       const pending = outcome(() => writeIf("via.json", SECOND, first));
@@ -262,19 +260,36 @@ describe("writeIf", () => {
     assert.equal(await files.read("plain.json"), FIRST);
   });
 
-  it("serialises an ordinary write and a writeIf that spell a missing name differently", async () => {
+  it("every write, by any spelling or through any FileOps, waits for the one queue", async () => {
     let release = (): void => undefined;
-    const held = withFileLock(
-      lockKey(path.join(realpathSync.native(root), "spell", "x.json")),
+    const held = withWriteLock(
       () => new Promise<void>((done) => (release = done)),
     );
-    const ordinary = files.write("Spell/X.json", FIRST);
-    const conditional = outcome(() =>
-      writeIf("spell/x.json", SECOND, "absent"),
+    const nested = createFileOps(() => path.join(root, "spell"), "nested");
+    const pending = [
+      files.write("Spell/X.json", FIRST),
+      outcome(() => writeIf("\u017fpell/x.json", SECOND, "absent")),
+      nested.write("y.json", FIRST),
+      files.unlink("b.json"),
+    ];
+    try {
+      await new Promise((done) => setTimeout(done, QUEUE_SETTLE_MS));
+      assert.equal(await files.exists("spell"), false);
+      assert.equal(await files.exists("b.json"), true);
+    } finally {
+      release();
+      await Promise.all([held, ...pending]);
+    }
+    assert.equal(await files.exists("b.json"), false);
+  });
+
+  it("a replace where a folder now stands loses with a conflict", async () => {
+    const first = await writeIf("became-dir.json", FIRST, "absent");
+    await files.unlink("became-dir.json");
+    await files.write("became-dir.json/inside.json", FIRST);
+    assert.equal(
+      await outcome(() => writeIf("became-dir.json", SECOND, first)),
+      CONFLICT,
     );
-    await new Promise((done) => setTimeout(done, QUEUE_SETTLE_MS));
-    assert.equal(await files.exists("spell/x.json"), false);
-    release();
-    await Promise.all([held, ordinary, conditional]);
   });
 });

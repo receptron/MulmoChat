@@ -21,9 +21,15 @@ function toBytes(content: string | Uint8Array): Uint8Array {
     : new Uint8Array(content);
 }
 
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
+function errorCode(error: unknown): unknown {
+  return error instanceof Error && "code" in error ? error.code : undefined;
 }
+
+function hasCode(error: unknown, code: string): boolean {
+  return errorCode(error) === code;
+}
+
+const MISSING_FILE_CODES = new Set<unknown>(["ENOENT", "ENOTDIR", "EISDIR"]);
 
 /** A hidden sibling of `target` that no other writer chooses. Fixed length,
  *  so a name near the file system's limit still has a temporary beside it. */
@@ -35,8 +41,8 @@ async function readOrNull(target: string): Promise<Uint8Array | null> {
   try {
     return new Uint8Array(await fs.readFile(target));
   } catch (error) {
-    // ENOTDIR: a folder on the way is now a file, so the file is gone too.
-    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) return null;
+    // Nothing stored is a file there: missing, under a file, or a folder.
+    if (MISSING_FILE_CODES.has(errorCode(error))) return null;
     throw error;
   }
 }

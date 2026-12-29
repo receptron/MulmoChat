@@ -15,7 +15,7 @@ import { realpathSync } from "node:fs";
 import path from "path";
 import type { FileOps } from "gui-chat-protocol";
 import { writeIfAt } from "./conditionalWrite.js";
-import { lockKey, withFileLock } from "./fileLock.js";
+import { withWriteLock } from "./fileLock.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -96,24 +96,12 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
   const safeAbs = async (rel: string): Promise<string> =>
     (await resolved(rel)).abs;
 
-  /** Runs `step` holding the lock of the file `rel` names, whichever key
-   *  named it. The path is resolved again once the lock is held: if a symlink
-   *  changed while waiting, the step queues again under the new target. */
-  const locked = async <T>(
+  /** Runs `step` holding the write lock, with `rel` resolved once the lock
+   *  is held, so a symlink changed while waiting is seen. */
+  const locked = <T>(
     rel: string,
     step: (at: { abs: string; real: string }) => Promise<T>,
-    attempt = 0,
-  ): Promise<T> => {
-    if (attempt > MAX_SYMLINK_DEPTH) {
-      throw new Error(`${label} path keeps changing: ${rel}`);
-    }
-    const key = lockKey((await resolved(rel)).real);
-    const outcome = await withFileLock(key, async () => {
-      const at = await resolved(rel);
-      return lockKey(at.real) === key ? { done: await step(at) } : null;
-    });
-    return outcome ? outcome.done : locked(rel, step, attempt + 1);
-  };
+  ): Promise<T> => withWriteLock(async () => step(await resolved(rel)));
 
   return {
     async read(rel) {
