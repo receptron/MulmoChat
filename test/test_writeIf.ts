@@ -20,7 +20,11 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isWriteConflictError, type FileOps } from "gui-chat-protocol";
-import { sha256Hex, writeIfAt } from "../server/plugins/conditionalWrite";
+import {
+  exactPathText,
+  sha256Hex,
+  writeIfAt,
+} from "../server/plugins/conditionalWrite";
 import {
   collectFileChanges,
   trackFileChanges,
@@ -37,6 +41,7 @@ const LONG_NAME_LENGTH = 240;
 const QUEUE_SETTLE_MS = 50;
 // Includes a NUL and bytes that are not valid UTF-8.
 const BINARY_BYTES = [0, 255, 254, 10, 128];
+const NOT_UTF8_BYTE = 0xff;
 const READ_ONLY_FOLDER = 0o555;
 const WRITABLE_FOLDER = 0o755;
 
@@ -408,3 +413,50 @@ describe("writeIfAt", () => {
     assert.equal(await files.read("refused-replace.json"), FIRST);
   });
 });
+
+describe("exactPathText", () => {
+  it("returns a UTF-8 path as text", () => {
+    assert.equal(
+      exactPathText(Buffer.from("/w/caf\u00e9.json", "utf8")),
+      "/w/caf\u00e9.json",
+    );
+  });
+
+  it("refuses bytes that would decode to another name", () => {
+    assert.throws(
+      () =>
+        exactPathText(
+          Buffer.from([
+            ...Buffer.from("/w/"),
+            NOT_UTF8_BYTE,
+            ...Buffer.from(".json"),
+          ]),
+        ),
+      /not valid UTF-8/,
+    );
+  });
+});
+
+// Only Linux disks accept a file name that is not UTF-8.
+describe(
+  "writeIf through a name that is not UTF-8",
+  { skip: process.platform !== "linux" },
+  () => {
+    it("refuses, and leaves the file whose name the lossy text would be", async () => {
+      const lossy = "\ufffd.json";
+      await files.write(lossy, FIRST);
+      const raw = Buffer.from([
+        ...Buffer.from(`${root}/`),
+        NOT_UTF8_BYTE,
+        ...Buffer.from(".json"),
+      ]);
+      await writeFile(raw, SECOND);
+      await symlink(raw, path.join(root, "raw-link.json"));
+      await assert.rejects(
+        writeIf("raw-link.json", "{}", { sha256: hashOf(FIRST) }),
+        /not valid UTF-8/,
+      );
+      assert.equal(await files.read(lossy), FIRST);
+    });
+  },
+);

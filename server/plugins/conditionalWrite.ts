@@ -65,6 +65,20 @@ async function viaTemporary(
   }
 }
 
+/** `bytes` as text, or throws when that text would name other bytes: a name
+ *  that is not UTF-8 decodes with U+FFFD, which can be another file's name. */
+export function exactPathText(bytes: Buffer): string {
+  const text = bytes.toString("utf8");
+  if (!Buffer.from(text, "utf8").equals(bytes)) {
+    throw new Error(`path is not valid UTF-8: ${text}`);
+  }
+  return text;
+}
+
+async function realpathText(target: string): Promise<string> {
+  return exactPathText(await fs.realpath(target, { encoding: "buffer" }));
+}
+
 /** Throws unless a path the OS resolved lies inside the plugin's root. */
 export type RequireInside = (realPath: string) => Promise<void>;
 
@@ -85,7 +99,7 @@ async function createTarget(
   inside: RequireInside,
 ): Promise<string> {
   await fs.mkdir(path.dirname(abs), { recursive: true });
-  const folder = await fs.realpath(path.dirname(abs));
+  const folder = await realpathText(path.dirname(abs));
   await inside(folder);
   return path.join(folder, path.basename(abs));
 }
@@ -144,7 +158,7 @@ function refuseHardLinked(found: Stats, rel: string): void {
 /** The OS's own resolution of `abs`, or null when it names no file. */
 async function realFileOrNull(abs: string): Promise<string | null> {
   try {
-    return await fs.realpath(abs);
+    return await realpathText(abs);
   } catch (error) {
     if (MISSING_FILE_CODES.has(errorCode(error))) return null;
     throw error;
