@@ -26,8 +26,16 @@ export async function collectFileChanges<T>(
 export function trackFileChanges(ops: FileOps, prefix: string): FileOps {
   const record = (rel: string) =>
     changes.getStore()?.add(path.posix.normalize(path.posix.join(prefix, rel)));
+  const { writeIf } = ops;
   return {
     ...ops,
+    ...(writeIf && {
+      async writeIf(rel, content, expect) {
+        const written = await writeIf(rel, content, expect);
+        record(rel);
+        return written;
+      },
+    }),
     async write(rel, content) {
       await ops.write(rel, content);
       record(rel);

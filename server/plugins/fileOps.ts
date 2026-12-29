@@ -14,6 +14,8 @@ import fs from "fs/promises";
 import { realpathSync } from "node:fs";
 import path from "path";
 import type { FileOps } from "gui-chat-protocol";
+import { refuseSpecialFile, writeIfAt } from "./conditionalWrite.js";
+import { withWriteLock } from "./fileLock.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -88,6 +90,20 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
     return abs;
   };
 
+  const requireInside = async (rel: string, real: string): Promise<void> => {
+    const realRoot = await realpathAllowingMissing(path.resolve(rootFor()));
+    if (!isWithin(realRoot, real)) {
+      throw new Error(`${label} path escapes its root via symlink: ${rel}`);
+    }
+  };
+
+  /** Runs `step` holding the write lock, with `rel` resolved once the lock
+   *  is held, so a symlink changed while waiting is seen. */
+  const locked = <T>(
+    rel: string,
+    step: (abs: string) => Promise<T>,
+  ): Promise<T> => withWriteLock(async () => step(await safeAbs(rel)));
+
   return {
     async read(rel) {
       return fs.readFile(await safeAbs(rel), "utf8");
@@ -96,9 +112,11 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       return new Uint8Array(await fs.readFile(await safeAbs(rel)));
     },
     async write(rel, content) {
-      const abs = await safeAbs(rel);
-      await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.writeFile(abs, content);
+      await locked(rel, async (abs) => {
+        await refuseSpecialFile(abs, rel);
+        await fs.mkdir(path.dirname(abs), { recursive: true });
+        await fs.writeFile(abs, content);
+      });
     },
     async readDir(rel) {
       return fs.readdir(await safeAbs(rel));
@@ -118,7 +136,15 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
       }
     },
     async unlink(rel) {
-      await fs.rm(await safeAbs(rel), { force: true });
+      await locked(rel, (abs) => fs.rm(abs, { force: true }));
     },
+    // The real path, so a symlink inside the root is written through, as
+    // `write` does, rather than replaced by the new file.
+    writeIf: (rel, content, expect) =>
+      locked(rel, (abs) =>
+        writeIfAt(abs, rel, content, expect, (real) =>
+          requireInside(rel, real),
+        ),
+      ),
   };
 }
