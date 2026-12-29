@@ -8,6 +8,7 @@
 // differing only in case on a case-insensitive disk. A replace renames a
 // temporary file over the target, so a reader never sees half-written bytes.
 import { createHash, randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { WriteConflictError, type WriteExpectation } from "gui-chat-protocol";
@@ -109,11 +110,31 @@ async function createExclusive(
   });
 }
 
-/** A file with other hard links is another key for the same bytes, which no
- *  lock here can see; the protocol lets a host refuse such an alias. */
-async function refuseHardLinked(target: string, rel: string): Promise<void> {
-  const { nlink } = await fs.stat(target);
-  if (nlink > 1) {
+/** Throws unless `abs` is missing or a regular file. A pipe or device could
+ *  block a read or write forever, and every plugin write waits behind it. */
+export async function refuseSpecialFile(
+  abs: string,
+  rel: string,
+): Promise<void> {
+  const found = await statOrNull(abs);
+  if (found && !found.isFile() && !found.isDirectory()) {
+    throw new Error(`${rel} is not a regular file; refusing to write it`);
+  }
+}
+
+async function statOrNull(target: string): Promise<Stats | null> {
+  try {
+    return await fs.stat(target);
+  } catch (error) {
+    if (MISSING_FILE_CODES.has(errorCode(error))) return null;
+    throw error;
+  }
+}
+
+/** Renaming over one of several hard links splits it from the others, which
+ *  keep the old bytes under the old token; the protocol lets a host refuse. */
+function refuseHardLinked(found: Stats, rel: string): void {
+  if (found.nlink > 1) {
     throw new Error(
       `${rel} has other hard links; refusing a conditional write`,
     );
@@ -139,11 +160,14 @@ async function replaceIfSame(
 ): Promise<void> {
   const target = await realFileOrNull(abs);
   if (target !== null) await inside(target);
-  const stored = target === null ? null : await readOrNull(target);
-  if (target === null || stored === null || sha256Hex(stored) !== sha256) {
+  // Only a regular file is read: a pipe or device could block the queue.
+  const found = target === null ? null : await statOrNull(target);
+  if (target === null || !found?.isFile()) throw new WriteConflictError(rel);
+  refuseHardLinked(found, rel);
+  const stored = await readOrNull(target);
+  if (stored === null || sha256Hex(stored) !== sha256) {
     throw new WriteConflictError(rel);
   }
-  await refuseHardLinked(target, rel);
   await viaTemporary(target, bytes, (temporary) =>
     fs.rename(temporary, target),
   );

@@ -9,11 +9,11 @@ gui-chat-protocol 2.4.0 adds an optional conditional write, `FileOps.writeIf`. `
 - `server/plugins/fileLock.ts`: one write queue for the whole process. `writeIf`, `write` and `unlink` all take it, so a conditional write never interleaves with another write, through either `workspaceFileOps` or `artifactsFileOps` (they overlap). It is one queue rather than one per file because a file has names a key cannot reliably fold: the disk's case rules, Unicode forms, hard links and symlinks. Plugin writes are small and MulmoChat serves one user, so the wait is cheap. This relies on one process owning the workspace, which MulmoChat's server does. The path is resolved once the lock is held, so a symlink changed while waiting is seen.
 - `server/plugins/conditionalWrite.ts`, `writeIfAt`:
   - `"absent"`: write a hidden temporary sibling, then `link()` it into place. `link()` refuses an existing name, including one differing only in case on a case-insensitive disk, so a create can never overwrite.
-  - `{ sha256 }`: read the stored bytes (a missing file, one under a file, or a folder in its place is a conflict); refuse a file with other hard links; compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.
+  - `{ sha256 }`: read the stored bytes (a missing file, one under a file, or a folder in its place is a conflict); refuse a pipe or device (a conflict, never read: it could hold up the queue) and a file with other hard links (a rename would split it from them); compare their SHA-256, then rename a temporary sibling over the target, so a reader never sees half-written bytes.
   - A mismatch or an existing file rejects with gui-chat-protocol's `WriteConflictError`, and nothing is written. Temporary files are always removed.
 - `createFileOps` gains `writeIf`. It resolves paths with the OS's `realpath` only (a replace: the file; a create: its folder, then the name), never the resolver's guess for a missing path, so a dangling symlink cannot redirect it to another file; the result is checked against the root again. A symlink inside the root is written through, as `write` does.
 - `trackFileChanges` records a successful `writeIf` like `write`.
-- `write` itself stays a plain `writeFile` (now under the lock); making it atomic is out of scope.
+- `write` itself stays a plain `writeFile` (now under the lock), but refuses a pipe or device, which could hold up every write behind it; making it atomic is out of scope.
 
 ## Verification
 

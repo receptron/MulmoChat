@@ -16,6 +16,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isWriteConflictError, type FileOps } from "gui-chat-protocol";
@@ -34,6 +35,8 @@ const CONFLICT = "conflict";
 // Near the common 255-byte limit for one path component.
 const LONG_NAME_LENGTH = 240;
 const QUEUE_SETTLE_MS = 50;
+// Includes a NUL and bytes that are not valid UTF-8.
+const BINARY_BYTES = [0, 255, 254, 10, 128];
 const READ_ONLY_FOLDER = 0o555;
 const WRITABLE_FOLDER = 0o755;
 
@@ -343,6 +346,42 @@ describe("writeIf", () => {
       assert.equal(await files.read("locked/kept.json"), FIRST);
     },
   );
+
+  it(
+    "refuses a pipe without reading it, so later writes are not held up",
+    { skip: process.platform === "win32" },
+    async () => {
+      execFileSync("mkfifo", [path.join(root, "pipe.json")]);
+      assert.equal(
+        await outcome(() =>
+          writeIf("pipe.json", SECOND, { sha256: hashOf(FIRST) }),
+        ),
+        CONFLICT,
+      );
+      await assert.rejects(
+        files.write("pipe.json", SECOND),
+        /not a regular file/,
+      );
+      await files.write("after-pipe.json", FIRST);
+      assert.equal(await files.read("after-pipe.json"), FIRST);
+    },
+  );
+
+  it("stores bytes as given and hashes them", async () => {
+    const bytes = new Uint8Array(BINARY_BYTES);
+    assert.ok(files.writeIf);
+    const written = await files.writeIf("binary.bin", bytes, "absent");
+    assert.equal(written.sha256, sha256Hex(bytes));
+    assert.deepEqual(await files.readBytes("binary.bin"), bytes);
+  });
+
+  it("writing the same bytes again keeps the token valid", async () => {
+    const first = await writeIf("same.json", FIRST, "absent");
+    const again = await writeIf("same.json", FIRST, first);
+    assert.equal(again.sha256, first.sha256);
+    await writeIf("same.json", SECOND, first);
+    assert.equal(await files.read("same.json"), SECOND);
+  });
 });
 
 describe("writeIfAt", () => {
