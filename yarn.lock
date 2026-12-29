@@ -763,10 +763,10 @@
   resolved "https://registry.yarnpkg.com/@gui-chat-plugin/drawing-game/-/drawing-game-2.1.0.tgz#9755447f8653caf4cec68996cc82ed0e8114228a"
   integrity sha512-/Cml4BAHhJfrny3NdtEalOjxGe8L3FNGaQoftquELP6Gg+Tl9bXl9pkGgCMPRt4oPk3Q4QOrCx8XojLC8oSILA==
 
-"@gui-chat-plugin/edit-html@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/edit-html/-/edit-html-2.1.0.tgz#7fcd76dda2fa9bb66ca3e8328a79f79f6997a068"
-  integrity sha512-sfgF7huBCXgQGxmgg5pFoWXqLXwI/IuLTel6NqDwBxqlVdwRLBmlWUbSVM/ORS2FC23jyKgPxhWacizteg2oRQ==
+"@gui-chat-plugin/edit-html@^2.2.0":
+  version "2.2.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/edit-html/-/edit-html-2.2.0.tgz#fabd227f3df4864b1f39f017a89eddad65b919d7"
+  integrity sha512-3AqOMv18CEhcJkH9kjEwnQyBny7TosahchEdCViuYnbU5PyNt+UKw/myLg5D6svNYUtO7YfB/O8fdbl7TqMsaw==
 
 "@gui-chat-plugin/edit-image@^2.1.0":
   version "2.1.0"
@@ -778,10 +778,10 @@
   resolved "https://registry.yarnpkg.com/@gui-chat-plugin/exa/-/exa-2.1.1.tgz#38b9e23e32a860fc791ed2d9b655caee804d9e76"
   integrity sha512-1+bsv9D5h0naiX4eWl3n0bh7RZ6uAXzWFoJ02W8G7h9g6HfJbCGBtEpgZ0vIvMunaDo9b5cYoTUdWaeNGsJCmg==
 
-"@gui-chat-plugin/generate-html@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/generate-html/-/generate-html-2.1.0.tgz#4f9e2e935c964ca5a479c7f876ab1b303561614c"
-  integrity sha512-P7llmt0ZJE+eShhp416OaLqFKVmVG/7J/ETWxF/TC8CcYMRvpfCf3IKRsEXImKV1KDnyJ4P/OTRABethnvHXPw==
+"@gui-chat-plugin/generate-html@^2.2.0":
+  version "2.2.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/generate-html/-/generate-html-2.2.0.tgz#749ca5175d47615da328993f2e1e86f10c0d33f7"
+  integrity sha512-gerjT7T4l++7ISeJJjphPpx3XcMB6bBCPdt7Z8kQ37gR3l04Bj8tftp0iYB7ea0mPYWwdplZXLx18TOjafzD3w==
 
 "@gui-chat-plugin/go@^2.1.1":
   version "2.1.1"
@@ -807,13 +807,14 @@
   dependencies:
     jspdf "^4.0.0"
 
-"@gui-chat-plugin/music@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/music/-/music-2.1.0.tgz#a695c87938a5a3209624324b506a7b913920184a"
-  integrity sha512-c6WqV7cVAWX5SNSYOjKbvsLRrP5UzAdcMDdaCmw9h5xJnJr+lyQZtLZU0nq/OS1RWC87gcLDc6yQ5Kl2PZMOVg==
+"@gui-chat-plugin/music@^2.1.1":
+  version "2.1.1"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/music/-/music-2.1.1.tgz#4e77fdd6da9552f2951e79106081af635eb8e5eb"
+  integrity sha512-THtzsdals//iK+Joz97teMQbd0ytt2V88fRwRq2ApO0c76mx/4uXKrCC4Udvzb1B319NNd2vuU9Ip5bawI5vxQ==
   dependencies:
     "@modernized/osmd-audio-player" "^1.0.2"
     jspdf "^4.2.1"
+    opensheetmusicdisplay "^2.0.0"
     svg2pdf.js "^2.8.1"
 
 "@gui-chat-plugin/othello@^2.1.1":
@@ -872,12 +873,13 @@
   resolved "https://registry.yarnpkg.com/@gui-chat-plugin/switch-role/-/switch-role-2.1.0.tgz#eae77c4340cccc17157aa87e3f0d5772957f9a6f"
   integrity sha512-g0TIS3gHI9cx750m+vTu2qUovmGZlaW9ONDTTDmPNaa6+egcNVrPB+M7e9XibZf2oK9le12AIz1Ng74fSwJvlA==
 
-"@gui-chat-plugin/text-response@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/text-response/-/text-response-2.1.0.tgz#9d27d051cb30446f54e3948222870b260cea6953"
-  integrity sha512-Pgz78zZvfeA/TkOLXX+xvj//AI0edrJlLyPXpMsyL8Y8l+BWaBObQZMXHeJOC0QdW99r4w6gRfEX+K96jz0Ffg==
+"@gui-chat-plugin/text-response@^2.1.1":
+  version "2.1.1"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/text-response/-/text-response-2.1.1.tgz#ac296eba9c29ec93b5bb4f9a881202e63e755373"
+  integrity sha512-dC5q6TH538YlzGKpzSvIcXHGbzUK0yM57qt1UsIknjbgPhh7uJme88xBon3kRl17t25eRPXF21PJwXWul6idtA==
   dependencies:
-    marked "^18.1.1"
+    dompurify "^3.5.2"
+    marked "^18.2.1"
 
 "@gui-chat-plugin/tictactoe@^2.1.1":
   version "2.1.1"
@@ -1621,11 +1623,12 @@
   resolved "https://registry.yarnpkg.com/@mulmochat-plugin/quiz/-/quiz-2.1.0.tgz#41dddf997483b1a1ea5f9b82856990bfd2b6a207"
   integrity sha512-Frm30oDoU9GinvzO5RsloLleCio0+9ohkvsCRnTeSjJ4mZRmCl9v+R5IK2G33CV2QZhUzzWdkv7zJx/OXckSoQ==
 
-"@mulmochat-plugin/summarize-pdf@^2.1.1":
-  version "2.1.1"
-  resolved "https://registry.yarnpkg.com/@mulmochat-plugin/summarize-pdf/-/summarize-pdf-2.1.1.tgz#aa0d2be895dfc4f47ab29de497fc18ccdfe1825d"
-  integrity sha512-t0/xpoXAoMRVfauUPgSvY2r0PAJN7eBBLplDah/AaCAuyeic+kh5dKjkqEFbEhCcgCH7f22HMTvGPDaT+4Jrsw==
+"@mulmochat-plugin/summarize-pdf@^2.1.2":
+  version "2.1.2"
+  resolved "https://registry.yarnpkg.com/@mulmochat-plugin/summarize-pdf/-/summarize-pdf-2.1.2.tgz#ad76913e5bfdacf4a390cb34fbdb144290737a23"
+  integrity sha512-dtIBZMroXz0I5u8z3RMVejYiLXt78WqSGNV8D7xrLFquQJf3D4HGX+wzTVLIyXpixCVZMH+B7TG8xk0tM03b3A==
   dependencies:
+    dompurify "^3.5.2"
     marked "^18.4.4"
 
 "@mulmochat-plugin/ui-image@^0.4.1":
@@ -5353,7 +5356,7 @@ markdown-it@^14.3.1:
     punycode.js "^2.3.1"
     uc.micro "^2.1.0"
 
-marked@^18.1.1, marked@^18.1.3, marked@^18.4.0, marked@^18.4.4:
+marked@^18.1.3, marked@^18.2.1, marked@^18.4.0, marked@^18.4.4:
   version "18.4.4"
   resolved "https://registry.yarnpkg.com/marked/-/marked-18.4.4.tgz#97a2d6697c78b0ce518b27dcbe464f9ca2fb4008"
   integrity sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==
