@@ -9,7 +9,7 @@ gui-chat-protocol's path conventions (PLUGIN_RUNTIME.md → Path conventions) sa
 - `server/plugins/pluginPath.ts`: `toPosixRel(rel)`, a pure function, the one place the repair lives.
 - `createFileOps`'s `lexicalAbs` resolves `toPosixRel(rel)`, so every operation (read, write, writeIf, unlink, readDir, stat, exists) changes together and containment is checked on the repaired path.
 - `trackFileChanges` records the name the resolver itself produced: `createFileOps` returns a `RootedFileOps` whose `relOf(rel)` is the resolved path relative to the root. Recomputing it beside the resolver kept missing forms the resolver handles (a trailing separator, an absolute path, a Windows drive-relative `C:x`, a `..` that leaves and re-enters the root); deriving it from the resolver covers them all.
-- An absolute `rel` (`/x`, `\x`, `C:\x`, once repaired) is refused: the protocol takes only relative paths, and only the resolver knows the root, as the spec says. The server's own callers already pass relative paths.
+- `protocolRel(rel)` follows the convention's order: turn `\` into `/`, fold `.` and `..` with `path.posix.normalize`, and refuse what is then rooted (`/x`, `//server`) or drive-prefixed (`C:x`, `C:/x`): the protocol takes only relative paths, and on Windows a drive prefix resolves against the drive. The resolver resolves that normalized form, so every platform reads one `rel` the same way. The server's own callers already pass relative paths.
 - On Windows nothing changes: `path.resolve` already read `\` as a separator.
 
 ## Verification

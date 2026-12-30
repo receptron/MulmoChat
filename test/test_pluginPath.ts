@@ -11,7 +11,7 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps, type RootedFileOps } from "../server/plugins/fileOps";
-import { isAbsoluteRel, toPosixRel } from "../server/plugins/pluginPath";
+import { protocolRel, toPosixRel } from "../server/plugins/pluginPath";
 
 const CONTENT = '{"v":1}';
 let root = "";
@@ -34,14 +34,27 @@ describe("toPosixRel", () => {
   });
 });
 
-describe("isAbsoluteRel", () => {
-  it("is true for a root or drive path in either separator, false for a relative one", () => {
-    ["/x", "\\x", "C:/x", "C:\\x", "\\\\server\\share\\x"].forEach((rel) =>
-      assert.equal(isAbsoluteRel(rel), true, rel),
-    );
-    ["x", "data/x.csv", "data\\x.csv", "./x", "..\\x"].forEach((rel) =>
-      assert.equal(isAbsoluteRel(rel), false, rel),
-    );
+describe("protocolRel", () => {
+  it("repairs separators, then folds . and ..", () => {
+    assert.equal(protocolRel("data\\x.csv"), "data/x.csv");
+    assert.equal(protocolRel("notes/./b/../a.md"), "notes/a.md");
+    assert.equal(protocolRel("..\\x"), "../x");
+    // The drive segment folds away against `..`, as on POSIX, so this is `x`.
+    assert.equal(protocolRel("C:.\\..\\x"), "x");
+  });
+
+  it("refuses a rooted or drive-prefixed path, however it is spelled", () => {
+    [
+      "/x",
+      "\\x",
+      "//server/share/x",
+      "C:/x",
+      "C:\\x",
+      "C:x",
+      "./C:x",
+
+      "a/../C:x",
+    ].forEach((rel) => assert.equal(protocolRel(rel), null, rel));
   });
 });
 
@@ -57,18 +70,15 @@ describe("relOf", () => {
     ].forEach((rel) => assert.equal(files.relOf(rel), "notes/a.md", rel));
   });
 
-  // A drive-relative path (`C:notes`) resolves against the root only on Windows.
-  it(
-    "names the file a drive-relative path resolves to",
-    { skip: process.platform !== "win32" },
-    () => {
-      assert.equal(files.relOf(`${root.slice(0, 2)}notes\\a.md`), "notes/a.md");
-    },
-  );
+  // On Windows a raw resolve would read `C:` as the drive; the protocol folds it away.
+  it("reads a folded-away drive segment as the protocol does", () => {
+    assert.equal(files.relOf("C:.\\..\\notes\\a.md"), "notes/a.md");
+  });
 
   it("refuses what the operations refuse", () => {
     assert.throws(() => files.relOf("..\\escape.json"), /escapes its root/);
     assert.throws(() => files.relOf("/abs.json"), /must be relative/);
+    assert.throws(() => files.relOf("C:notes\\a.md"), /must be relative/);
   });
 });
 

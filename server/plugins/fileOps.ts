@@ -16,7 +16,7 @@ import path from "path";
 import type { FileOps } from "gui-chat-protocol";
 import { refuseSpecialFile, writeIfAt } from "./conditionalWrite.js";
 import { withWriteLock } from "./fileLock.js";
-import { isAbsoluteRel, toPosixRel } from "./pluginPath.js";
+import { protocolRel, toPosixRel } from "./pluginPath.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -81,11 +81,12 @@ export function createFileOps(
   label: string,
 ): RootedFileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
-    if (isAbsoluteRel(rel)) {
+    const relative = protocolRel(rel);
+    if (relative === null) {
       throw new Error(`${label} path must be relative: ${rel}`);
     }
     const root = path.resolve(rootFor());
-    const abs = path.resolve(root, toPosixRel(rel));
+    const abs = path.resolve(root, relative);
     if (!isWithin(root, abs)) {
       throw new Error(`${label} path escapes its root: ${rel}`);
     }
