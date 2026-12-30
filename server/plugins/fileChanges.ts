@@ -8,6 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import type { FileOps } from "gui-chat-protocol";
+import { toPosixRel } from "./pluginPath.js";
 
 const changes = new AsyncLocalStorage<Set<string>>();
 
@@ -25,7 +26,9 @@ export async function collectFileChanges<T>(
 /** `ops` with writes and deletes recorded as `<prefix>/<rel>` (workspace-relative). */
 export function trackFileChanges(ops: FileOps, prefix: string): FileOps {
   const record = (rel: string) =>
-    changes.getStore()?.add(path.posix.normalize(path.posix.join(prefix, rel)));
+    changes
+      .getStore()
+      ?.add(path.posix.normalize(path.posix.join(prefix, toPosixRel(rel))));
   const { writeIf } = ops;
   return {
     ...ops,

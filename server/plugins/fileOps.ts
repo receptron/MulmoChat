@@ -16,6 +16,7 @@ import path from "path";
 import type { FileOps } from "gui-chat-protocol";
 import { refuseSpecialFile, writeIfAt } from "./conditionalWrite.js";
 import { withWriteLock } from "./fileLock.js";
+import { toPosixRel } from "./pluginPath.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -71,7 +72,7 @@ async function realpathAllowingMissing(p: string, depth = 0): Promise<string> {
 export function createFileOps(rootFor: () => string, label: string): FileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
     const root = path.resolve(rootFor());
-    const abs = path.resolve(root, rel);
+    const abs = path.resolve(root, toPosixRel(rel));
     if (!isWithin(root, abs)) {
       throw new Error(`${label} path escapes its root: ${rel}`);
     }
