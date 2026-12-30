@@ -6,6 +6,11 @@ import path from "node:path";
 /** `rel` with every backslash turned into a slash. */
 export const toPosixRel = (rel: string): string => rel.replaceAll("\\", "/");
 
+/** Is `rel` absolute once repaired (`/x`, `C:/x`)? The protocol takes only
+ *  relative paths, and an absolute one would resolve past the scope root. */
+export const isAbsoluteRel = (rel: string): boolean =>
+  path.win32.isAbsolute(toPosixRel(rel));
+
 /** The workspace-relative name of the file `rel` names under `prefix`, as the
  *  file system resolves it: a trailing separator names the same file. */
 export const workspaceRel = (prefix: string, rel: string): string => {

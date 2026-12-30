@@ -16,7 +16,7 @@ import path from "path";
 import type { FileOps } from "gui-chat-protocol";
 import { refuseSpecialFile, writeIfAt } from "./conditionalWrite.js";
 import { withWriteLock } from "./fileLock.js";
-import { toPosixRel } from "./pluginPath.js";
+import { isAbsoluteRel, toPosixRel } from "./pluginPath.js";
 
 const MAX_SYMLINK_DEPTH = 40;
 
@@ -71,6 +71,9 @@ async function realpathAllowingMissing(p: string, depth = 0): Promise<string> {
 /** `rootFor` is called per operation, so the root can be resolved lazily. */
 export function createFileOps(rootFor: () => string, label: string): FileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
+    if (isAbsoluteRel(rel)) {
+      throw new Error(`${label} path must be relative: ${rel}`);
+    }
     const root = path.resolve(rootFor());
     const abs = path.resolve(root, toPosixRel(rel));
     if (!isWithin(root, abs)) {

@@ -12,7 +12,11 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps } from "../server/plugins/fileOps";
-import { toPosixRel, workspaceRel } from "../server/plugins/pluginPath";
+import {
+  isAbsoluteRel,
+  toPosixRel,
+  workspaceRel,
+} from "../server/plugins/pluginPath";
 
 const CONTENT = '{"v":1}';
 let root = "";
@@ -32,6 +36,17 @@ describe("toPosixRel", () => {
     assert.equal(toPosixRel("data\\x\\y.csv"), "data/x/y.csv");
     assert.equal(toPosixRel("data/x.csv"), "data/x.csv");
     assert.equal(toPosixRel(""), "");
+  });
+});
+
+describe("isAbsoluteRel", () => {
+  it("is true for a root or drive path in either separator, false for a relative one", () => {
+    ["/x", "\\x", "C:/x", "C:\\x", "\\\\server\\share\\x"].forEach((rel) =>
+      assert.equal(isAbsoluteRel(rel), true, rel),
+    );
+    ["x", "data/x.csv", "data\\x.csv", "./x", "..\\x"].forEach((rel) =>
+      assert.equal(isAbsoluteRel(rel), false, rel),
+    );
   });
 });
 
@@ -76,6 +91,15 @@ describe("a backslashed plugin path", () => {
     await assert.rejects(conflict, { name: "WriteConflictError" });
     await files.unlink("data\\x.csv");
     assert.equal(await files.exists("data/x.csv"), false);
+  });
+
+  it("is refused when absolute, even one naming a file inside the root", async () => {
+    const inside = path.join(root, "data", "x.csv");
+    await assert.rejects(files.write(inside, CONTENT), /must be relative/);
+    await assert.rejects(
+      files.read(inside.replaceAll("/", "\\")),
+      /must be relative/,
+    );
   });
 
   it("cannot leave the root with backslashed ..", async () => {
