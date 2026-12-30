@@ -8,7 +8,7 @@ gui-chat-protocol's path conventions (PLUGIN_RUNTIME.md → Path conventions) sa
 
 - `server/plugins/pluginPath.ts`: `toPosixRel(rel)`, a pure function, the one place the repair lives.
 - `createFileOps`'s `lexicalAbs` resolves `toPosixRel(rel)`, so every operation (read, write, writeIf, unlink, readDir, stat, exists) changes together and containment is checked on the repaired path.
-- `trackFileChanges` records `toPosixRel(rel)`, so the change list names the file that was written.
+- `trackFileChanges` records `workspaceRel(prefix, rel)`: the repaired, normalised path without a trailing separator, so the change list names the file that was written (`notes\a.md\` and `notes/a.md/` write `notes/a.md`).
 - On Windows nothing changes: `path.resolve` already read `\` as a separator.
 
 ## Verification

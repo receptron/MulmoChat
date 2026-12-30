@@ -12,7 +12,7 @@ import {
   trackFileChanges,
 } from "../server/plugins/fileChanges";
 import { createFileOps } from "../server/plugins/fileOps";
-import { toPosixRel } from "../server/plugins/pluginPath";
+import { toPosixRel, workspaceRel } from "../server/plugins/pluginPath";
 
 const CONTENT = '{"v":1}';
 let root = "";
@@ -35,6 +35,27 @@ describe("toPosixRel", () => {
   });
 });
 
+describe("workspaceRel", () => {
+  it("names the file under the prefix, whatever separators and trailing ones rel has", () => {
+    assert.equal(
+      workspaceRel("artifacts", "notes\\a.md"),
+      "artifacts/notes/a.md",
+    );
+    assert.equal(
+      workspaceRel("artifacts", "notes\\a.md\\"),
+      "artifacts/notes/a.md",
+    );
+    assert.equal(
+      workspaceRel("artifacts", "notes/a.md//"),
+      "artifacts/notes/a.md",
+    );
+    assert.equal(
+      workspaceRel("artifacts", "notes/./b/../a.md"),
+      "artifacts/notes/a.md",
+    );
+  });
+});
+
 describe("a backslashed plugin path", () => {
   it("names the same file as its slashed form in every operation", async () => {
     await files.write("data\\x.csv", CONTENT);
@@ -44,7 +65,12 @@ describe("a backslashed plugin path", () => {
     );
     assert.equal(await files.read("data/x.csv"), CONTENT);
     assert.equal(await files.exists("data\\x.csv"), true);
-    assert.deepEqual(await files.readDir("data"), ["x.csv"]);
+    assert.deepEqual(
+      await files.readBytes("data\\x.csv"),
+      new TextEncoder().encode(CONTENT),
+    );
+    assert.equal((await files.stat("data\\x.csv")).size, CONTENT.length);
+    assert.deepEqual(await files.readDir("data\\"), ["x.csv"]);
     assert.ok(files.writeIf);
     const conflict = files.writeIf("data\\x.csv", CONTENT, "absent");
     await assert.rejects(conflict, { name: "WriteConflictError" });
@@ -65,9 +91,10 @@ describe("a backslashed plugin path", () => {
 
   it("is recorded as a change under its slashed form", async () => {
     const tracked = trackFileChanges(files, "artifacts");
-    const { changed } = await collectFileChanges(() =>
-      tracked.write("notes\\a.md", CONTENT),
-    );
+    const { changed } = await collectFileChanges(async () => {
+      await tracked.write("notes\\a.md", CONTENT);
+      await tracked.write("notes\\a.md\\", CONTENT);
+    });
     assert.deepEqual(changed, ["artifacts/notes/a.md"]);
   });
 });

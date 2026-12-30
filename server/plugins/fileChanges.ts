@@ -6,9 +6,8 @@
 // push the same event over their socket pubsub; MulmoChat has none, so it
 // rides on the response of the request that made the change.
 import { AsyncLocalStorage } from "node:async_hooks";
-import path from "node:path";
 import type { FileOps } from "gui-chat-protocol";
-import { toPosixRel } from "./pluginPath.js";
+import { workspaceRel } from "./pluginPath.js";
 
 const changes = new AsyncLocalStorage<Set<string>>();
 
@@ -26,9 +25,7 @@ export async function collectFileChanges<T>(
 /** `ops` with writes and deletes recorded as `<prefix>/<rel>` (workspace-relative). */
 export function trackFileChanges(ops: FileOps, prefix: string): FileOps {
   const record = (rel: string) =>
-    changes
-      .getStore()
-      ?.add(path.posix.normalize(path.posix.join(prefix, toPosixRel(rel))));
+    changes.getStore()?.add(workspaceRel(prefix, rel));
   const { writeIf } = ops;
   return {
     ...ops,
