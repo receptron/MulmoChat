@@ -19,7 +19,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { isWriteConflictError, type FileOps } from "gui-chat-protocol";
+import { isWriteConflictError } from "gui-chat-protocol";
 import {
   exactPathText,
   sha256Hex,
@@ -29,7 +29,7 @@ import {
   collectFileChanges,
   trackFileChanges,
 } from "../server/plugins/fileChanges";
-import { createFileOps } from "../server/plugins/fileOps";
+import { createFileOps, type RootedFileOps } from "../server/plugins/fileOps";
 import { withWriteLock } from "../server/plugins/fileLock";
 
 const FIRST = '{"v":1}';
@@ -46,7 +46,7 @@ const READ_ONLY_FOLDER = 0o555;
 const WRITABLE_FOLDER = 0o755;
 
 let root = "";
-let files: FileOps;
+let files: RootedFileOps;
 
 /** The hash `writeIf` returned, or CONFLICT when it lost with a recognisable conflict. */
 async function outcome(

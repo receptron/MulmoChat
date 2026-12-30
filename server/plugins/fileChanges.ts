@@ -8,6 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import type { FileOps } from "gui-chat-protocol";
+import type { RootedFileOps } from "./fileOps.js";
 
 const changes = new AsyncLocalStorage<Set<string>>();
 
@@ -22,10 +23,12 @@ export async function collectFileChanges<T>(
   return { result, changed: [...changed] };
 }
 
-/** `ops` with writes and deletes recorded as `<prefix>/<rel>` (workspace-relative). */
-export function trackFileChanges(ops: FileOps, prefix: string): FileOps {
+/** `ops` with writes and deletes recorded workspace-relative, as
+ *  `<prefix>/<the file ops resolved rel to>`: the record names the file the
+ *  resolver wrote, whatever form `rel` took. */
+export function trackFileChanges(ops: RootedFileOps, prefix: string): FileOps {
   const record = (rel: string) =>
-    changes.getStore()?.add(path.posix.normalize(path.posix.join(prefix, rel)));
+    changes.getStore()?.add(path.posix.join(prefix, ops.relOf(rel)));
   const { writeIf } = ops;
   return {
     ...ops,
