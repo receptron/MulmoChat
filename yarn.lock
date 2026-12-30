@@ -860,13 +860,13 @@
     three-bvh-csg "^0.0.18"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^6.2.1":
-  version "6.2.1"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.2.1.tgz#6cde3b297b7ac71ff3c9c198b8f052d5bfd4703e"
-  integrity sha512-3fW+7uOfB+odgG2p3qTX9BwC2i4qEnMD+dJ/DngL/KKslL8u9stH6tkxPZ1Srcvy+BsLb3b/bSuVP38T7hHEeQ==
+"@gui-chat-plugin/spreadsheet@^6.3.0":
+  version "6.3.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-6.3.0.tgz#be96257c2268e1ee7e68d7b2efa49cf1beea626e"
+  integrity sha512-FOXC46RqkHMKgfInwI/aP5avx568G54yU9+ffkv51xHoc+sSec6m3MScpsN0yQqqX9hZ3clkw0DeOZXekY7pbQ==
   dependencies:
-    agentcalc "1.4.1"
-    hyparquet "^1.35.1"
+    agentcalc "1.5.0"
+    hyparquet "^1.35.3"
 
 "@gui-chat-plugin/switch-role@^2.1.0":
   version "2.1.0"
@@ -2885,10 +2885,10 @@ agent-base@^7.1.2:
   resolved "https://registry.yarnpkg.com/agent-base/-/agent-base-7.1.4.tgz#e3cd76d4c548ee895d3c3fd8dc1f6c5b9032e7a8"
   integrity sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
 
-agentcalc@1.4.1:
-  version "1.4.1"
-  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.4.1.tgz#f08732460574930aaf2b24d794746470020a0f53"
-  integrity sha512-uIUsm4T+AEGgWH80TTQ/PBEm8r+bbs1YBNE5sufuRrf/euhApG6x6KZS5RMYYmtxOIoXpR3Rg7HXAmrELVJ7sA==
+agentcalc@1.5.0:
+  version "1.5.0"
+  resolved "https://registry.yarnpkg.com/agentcalc/-/agentcalc-1.5.0.tgz#03f04e2a89fcf91e1751a9eb202c7bca34094291"
+  integrity sha512-uEm9U/b2SunYp3gBqid9N/nP8S8bbGdz4MemZCzyc6PNXE/yl5IN7KlcvDnows32LlLgGNjHAb4wvUzklPxvuQ==
   dependencies:
     "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
     quickjs-emscripten-core "^0.32.0"
@@ -4702,10 +4702,10 @@ humanize-ms@^1.2.1:
   dependencies:
     ms "^2.0.0"
 
-hyparquet@^1.35.1:
-  version "1.35.2"
-  resolved "https://registry.yarnpkg.com/hyparquet/-/hyparquet-1.35.2.tgz#4ff3c8fcc3f2116fc3653dd219765f444a89e284"
-  integrity sha512-ujMaGyAjBYrwtncVc51/E28vpKoSiAi2Cy6XT6XGb1Ghm2Dn/AIr/za4NOrLz2zMyudS61r9sPHdIbhqzsNr1A==
+hyparquet@^1.35.3:
+  version "1.35.4"
+  resolved "https://registry.yarnpkg.com/hyparquet/-/hyparquet-1.35.4.tgz#e8fd816a8c6aa1397f019496d7616aa387e91fe8"
+  integrity sha512-Nz0S5m7oNLEczDMt53JHbKbyCNdwqo5szGbHgRSvTfN1XSlyDQyFxTbxxuxx1iyrJTqJqP6dfuhmKxUQdWiAdg==
 
 iconv-lite@^0.7.3, iconv-lite@~0.7.0:
   version "0.7.3"
