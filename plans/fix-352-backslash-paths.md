@@ -8,8 +8,8 @@ gui-chat-protocol's path conventions (PLUGIN_RUNTIME.md → Path conventions) sa
 
 - `server/plugins/pluginPath.ts`: `toPosixRel(rel)`, a pure function, the one place the repair lives.
 - `createFileOps`'s `lexicalAbs` resolves `toPosixRel(rel)`, so every operation (read, write, writeIf, unlink, readDir, stat, exists) changes together and containment is checked on the repaired path.
-- `trackFileChanges` records `workspaceRel(prefix, rel)`: the repaired, normalised path without a trailing separator, so the change list names the file that was written (`notes\a.md\` and `notes/a.md/` write `notes/a.md`).
-- An absolute `rel` (`/x`, `\x`, `C:\x`, once repaired) is refused: the protocol takes only relative paths, and only the resolver knows the root, so a change record could not name the file an absolute path writes. The server's own callers already pass relative paths.
+- `trackFileChanges` records the name the resolver itself produced: `createFileOps` returns a `RootedFileOps` whose `relOf(rel)` is the resolved path relative to the root. Recomputing it beside the resolver kept missing forms the resolver handles (a trailing separator, an absolute path, a Windows drive-relative `C:x`, a `..` that leaves and re-enters the root); deriving it from the resolver covers them all.
+- An absolute `rel` (`/x`, `\x`, `C:\x`, once repaired) is refused: the protocol takes only relative paths, and only the resolver knows the root, as the spec says. The server's own callers already pass relative paths.
 - On Windows nothing changes: `path.resolve` already read `\` as a separator.
 
 ## Verification

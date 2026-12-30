@@ -10,13 +10,3 @@ export const toPosixRel = (rel: string): string => rel.replaceAll("\\", "/");
  *  relative paths, and an absolute one would resolve past the scope root. */
 export const isAbsoluteRel = (rel: string): boolean =>
   path.win32.isAbsolute(toPosixRel(rel));
-
-/** The workspace-relative name of the file `rel` names under `prefix`, as the
- *  file system resolves it: a trailing separator names the same file. */
-export const workspaceRel = (prefix: string, rel: string): string => {
-  // normalize leaves at most one trailing slash.
-  const joined = path.posix.normalize(path.posix.join(prefix, toPosixRel(rel)));
-  return joined.length > 1 && joined.endsWith("/")
-    ? joined.slice(0, -1)
-    : joined;
-};

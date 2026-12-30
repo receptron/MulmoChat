@@ -6,21 +6,16 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { FileOps } from "gui-chat-protocol";
 import {
   collectFileChanges,
   trackFileChanges,
 } from "../server/plugins/fileChanges";
-import { createFileOps } from "../server/plugins/fileOps";
-import {
-  isAbsoluteRel,
-  toPosixRel,
-  workspaceRel,
-} from "../server/plugins/pluginPath";
+import { createFileOps, type RootedFileOps } from "../server/plugins/fileOps";
+import { isAbsoluteRel, toPosixRel } from "../server/plugins/pluginPath";
 
 const CONTENT = '{"v":1}';
 let root = "";
-let files: FileOps;
+let files: RootedFileOps;
 
 before(async () => {
   root = await mkdtemp(path.join(tmpdir(), "mulmochat-pluginpath-"));
@@ -50,24 +45,30 @@ describe("isAbsoluteRel", () => {
   });
 });
 
-describe("workspaceRel", () => {
-  it("names the file under the prefix, whatever separators and trailing ones rel has", () => {
-    assert.equal(
-      workspaceRel("artifacts", "notes\\a.md"),
-      "artifacts/notes/a.md",
-    );
-    assert.equal(
-      workspaceRel("artifacts", "notes\\a.md\\"),
-      "artifacts/notes/a.md",
-    );
-    assert.equal(
-      workspaceRel("artifacts", "notes/a.md//"),
-      "artifacts/notes/a.md",
-    );
-    assert.equal(
-      workspaceRel("artifacts", "notes/./b/../a.md"),
-      "artifacts/notes/a.md",
-    );
+describe("relOf", () => {
+  it("names the file the resolver reads, whatever form rel takes", () => {
+    const outOfRootAndBack = `..\\${path.basename(root)}\\notes\\a.md`;
+    [
+      "notes\\a.md",
+      "notes\\a.md\\",
+      "notes/a.md//",
+      "notes/./b/../a.md",
+      outOfRootAndBack,
+    ].forEach((rel) => assert.equal(files.relOf(rel), "notes/a.md", rel));
+  });
+
+  // A drive-relative path (`C:notes`) resolves against the root only on Windows.
+  it(
+    "names the file a drive-relative path resolves to",
+    { skip: process.platform !== "win32" },
+    () => {
+      assert.equal(files.relOf(`${root.slice(0, 2)}notes\\a.md`), "notes/a.md");
+    },
+  );
+
+  it("refuses what the operations refuse", () => {
+    assert.throws(() => files.relOf("..\\escape.json"), /escapes its root/);
+    assert.throws(() => files.relOf("/abs.json"), /must be relative/);
   });
 });
 
@@ -120,5 +121,14 @@ describe("a backslashed plugin path", () => {
       await tracked.write("notes\\a.md\\", CONTENT);
     });
     assert.deepEqual(changed, ["artifacts/notes/a.md"]);
+  });
+
+  it("is recorded as the file it writes when it leaves the root and comes back", async () => {
+    const tracked = trackFileChanges(files, "artifacts");
+    const rel = `..\\${path.basename(root)}\\notes\\b.md`;
+    const { changed } = await collectFileChanges(() =>
+      tracked.write(rel, CONTENT),
+    );
+    assert.deepEqual(changed, ["artifacts/notes/b.md"]);
   });
 });

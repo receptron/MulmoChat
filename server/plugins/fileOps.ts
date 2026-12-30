@@ -68,8 +68,18 @@ async function realpathAllowingMissing(p: string, depth = 0): Promise<string> {
   }
 }
 
+/** FileOps under one root, which can name the file a `rel` resolves to. */
+export interface RootedFileOps extends FileOps {
+  /** `rel` as the resolver reads it, relative to the root with `/`
+   *  separators: the one name of the file every operation on `rel` uses. */
+  relOf(rel: string): string;
+}
+
 /** `rootFor` is called per operation, so the root can be resolved lazily. */
-export function createFileOps(rootFor: () => string, label: string): FileOps {
+export function createFileOps(
+  rootFor: () => string,
+  label: string,
+): RootedFileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
     if (isAbsoluteRel(rel)) {
       throw new Error(`${label} path must be relative: ${rel}`);
@@ -109,6 +119,10 @@ export function createFileOps(rootFor: () => string, label: string): FileOps {
   ): Promise<T> => withWriteLock(async () => step(await safeAbs(rel)));
 
   return {
+    relOf(rel) {
+      const { root, abs } = lexicalAbs(rel);
+      return toPosixRel(path.relative(root, abs));
+    },
     async read(rel) {
       return fs.readFile(await safeAbs(rel), "utf8");
     },
