@@ -71,7 +71,9 @@ async function realpathAllowingMissing(p: string, depth = 0): Promise<string> {
 export function createFileOps(rootFor: () => string, label: string): FileOps {
   const lexicalAbs = (rel: string): { root: string; abs: string } => {
     const root = path.resolve(rootFor());
-    const abs = path.resolve(root, rel);
+    // gui-chat-protocol FileOps takes POSIX-relative paths: backslashes are
+    // separators on every platform, not filename characters.
+    const abs = path.resolve(root, rel.replaceAll("\\", "/"));
     if (!isWithin(root, abs)) {
       throw new Error(`${label} path escapes its root: ${rel}`);
     }
