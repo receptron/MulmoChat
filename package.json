@@ -85,7 +85,7 @@
     "@mulmochat-plugin/ui-image": "^0.4.1",
     "@mulmoclaude/chart-plugin": "^6.0.3",
     "@mulmoclaude/common": "^1.6.1",
-    "@mulmoclaude/core": "^7.16.0",
+    "@mulmoclaude/core": "^7.18.0",
     "@mulmoclaude/form-plugin": "^2.2.0",
     "@mulmoclaude/html-plugin": "^7.0.2",
     "@mulmoclaude/markdown-plugin": "^9.1.0",
