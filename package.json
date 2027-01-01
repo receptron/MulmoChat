@@ -144,7 +144,6 @@
     "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
-    "ts-node": "^10.9.2",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
