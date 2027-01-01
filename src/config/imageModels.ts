@@ -24,14 +24,10 @@ export const GEMINI_IMAGE_MODELS = [
   },
 ] as const;
 
+// gpt-image-1 (retired 2026-10-23) and gpt-image-1-mini / gpt-image-1.5
+// (retired 2026-12-01) are intentionally omitted; saved IDs fall back to the
+// default in resolveOpenAIImageModel.
 export const OPENAI_IMAGE_MODELS = [
-  { id: "gpt-image-1", label: "GPT Image 1", shortLabel: "GPT Image 1" },
-  {
-    id: "gpt-image-1-mini",
-    label: "GPT Image 1 Mini",
-    shortLabel: "GPT Image 1 Mini",
-  },
-  { id: "gpt-image-1.5", label: "GPT Image 1.5", shortLabel: "GPT Image 1.5" },
   { id: "gpt-image-2", label: "GPT Image 2", shortLabel: "GPT Image 2" },
   {
     id: "gpt-image-2.5-flare",
