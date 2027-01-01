@@ -1304,35 +1304,35 @@
   integrity sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==
 
 "@marp-team/marp-core@^4.4.0":
-  version "4.4.0"
-  resolved "https://registry.yarnpkg.com/@marp-team/marp-core/-/marp-core-4.4.0.tgz#d81421cdded7b5c144bef39ee71111421b4ce57a"
-  integrity sha512-YTiS0oIo25KiqjfMtDchTMc/uuFhR48weKNVw4QPPAM/9UQ71QI0JnDkC1qenJSmFPMlXQK72wQ8vlhmgQS3Cg==
+  version "4.4.1"
+  resolved "https://registry.yarnpkg.com/@marp-team/marp-core/-/marp-core-4.4.1.tgz#d0d325b973a0baaa7bd05a4b470ac2d0c07ac7d8"
+  integrity sha512-pjBr266ytPk3zIhJncAEfk2FuAqMCgT54fSx45XzB27Yt+cm6TPZlD0DezCZXJhFDoEe04Oh2pGs91i2JxaJ/Q==
   dependencies:
-    "@marp-team/marpit" "^3.2.2"
+    "@marp-team/marpit" "^3.2.4"
     "@marp-team/marpit-svg-polyfill" "^2.1.0"
-    highlight.js "^11.11.1"
-    katex "^0.17.0"
+    highlight.js "11.12.0"
+    katex "0.18.4"
     mathjax-full "^3.2.2"
-    postcss-selector-parser "^7.1.4"
-    xss "^1.0.15"
+    postcss-selector-parser "^7.2.1"
+    xss "^1.0.17"
 
 "@marp-team/marpit-svg-polyfill@^2.1.0":
   version "2.1.0"
   resolved "https://registry.yarnpkg.com/@marp-team/marpit-svg-polyfill/-/marpit-svg-polyfill-2.1.0.tgz#40e7ce3a2aa7496748541cc7053e6779d2f866ac"
   integrity sha512-VqCoAKwv1HJdzZp36dDPxznz2JZgRjkVSSPHpCzk72G2N753F0HPKXjevdjxmzN6gir9bUGBgMD1SguWJIi11A==
 
-"@marp-team/marpit@^3.2.2":
-  version "3.2.3"
-  resolved "https://registry.yarnpkg.com/@marp-team/marpit/-/marpit-3.2.3.tgz#ed5530745763b3b3ae19a47ba10b8b013163732f"
-  integrity sha512-YMSS+LaYM3/cCpB18gtmgHHRcu4R1FHSSj8l5biPTP68ML5pdiQNvgSADmnNGJI0uaW4msmPiVMI1zRJ4VquJw==
+"@marp-team/marpit@^3.2.4":
+  version "3.2.4"
+  resolved "https://registry.yarnpkg.com/@marp-team/marpit/-/marpit-3.2.4.tgz#0632971b2b954b2968506275090af9fca68d2363"
+  integrity sha512-8roPWNljpFppOt87ydUcnVGzK0cFJ7IpEZND6TC8bnYjMHSIPAk2W8djK9w/sNTai0brTSUoNw/T1HuXnheEEw==
   dependencies:
     "@csstools/postcss-is-pseudo-class" "^5.0.3"
     cssesc "^3.0.0"
-    js-yaml "^5.4.1"
+    js-yaml "^5.6.2"
     lodash.kebabcase "^4.1.1"
-    markdown-it "^14.3.1"
+    markdown-it "^15.3.0"
     markdown-it-front-matter "^0.2.4"
-    postcss "^8.5.26"
+    postcss "^8.5.35"
     postcss-nesting "^13.0.2"
 
 "@mermaid-js/core@13.0.0":
@@ -2932,15 +2932,15 @@ archiver@^8.0.0:
     tar-stream "^3.0.0"
     zip-stream "^7.0.2"
 
-argparse@^2.0.1:
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/argparse/-/argparse-2.0.1.tgz#246f50f3ca78a3240f6c997e8a9bd1eac49e4b38"
-  integrity sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==
-
 argparse@^3.0.3:
   version "3.0.4"
   resolved "https://registry.yarnpkg.com/argparse/-/argparse-3.0.4.tgz#ba802dd75fdc3d5bdcb4339b713d62c6c5d4565d"
   integrity sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA==
+
+argparse@^3.0.4:
+  version "3.0.5"
+  resolved "https://registry.yarnpkg.com/argparse/-/argparse-3.0.5.tgz#a83453fb311e239c987ba94e76574f760bd9e789"
+  integrity sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==
 
 aria-query@^5.3.2:
   version "5.3.2"
@@ -3711,15 +3711,15 @@ enhanced-resolve@^5.24.5:
     graceful-fs "^4.2.4"
     tapable "^2.3.3"
 
-entities@^4.5.0:
-  version "4.5.0"
-  resolved "https://registry.yarnpkg.com/entities/-/entities-4.5.0.tgz#5d268ea5e7113ec74c4d033b79ea5a35a488fb48"
-  integrity sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==
-
 entities@^7.0.1:
   version "7.0.1"
   resolved "https://registry.yarnpkg.com/entities/-/entities-7.0.1.tgz#26e8a88889db63417dcb9a1e79a3f1bc92b5976b"
   integrity sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==
+
+entities@^8.1.0:
+  version "8.1.0"
+  resolved "https://registry.yarnpkg.com/entities/-/entities-8.1.0.tgz#9632d69619ebdbe0cf0ef22f53088fe5a2163d86"
+  integrity sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==
 
 entities@^9.0.0:
   version "9.0.0"
@@ -4561,7 +4561,7 @@ hasown@^2.0.2, hasown@^2.0.4:
   dependencies:
     function-bind "^1.1.2"
 
-highlight.js@^11.11.1:
+highlight.js@11.12.0:
   version "11.12.0"
   resolved "https://registry.yarnpkg.com/highlight.js/-/highlight.js-11.12.0.tgz#470d918fd556a76debc40fe5e4b540b6b9cb9890"
   integrity sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==
@@ -4858,7 +4858,7 @@ js-tiktoken@^1.0.21:
   dependencies:
     base64-js "^1.5.1"
 
-js-yaml@^5.4.1, js-yaml@^5.5.1, js-yaml@^5.6.1, js-yaml@^5.6.2:
+js-yaml@^5.5.1, js-yaml@^5.6.1, js-yaml@^5.6.2:
   version "5.6.2"
   resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.6.2.tgz#eb10649a999799cf8564de745dbf0e15165c8bda"
   integrity sha512-sdRI1lX9CcF2TGbGBgpzy7A4+IBwOKVtasPmXuU/L/vrW2IJABgSUpsZu0+N1OoSSsIgarWLaFCR7VvqQv2/5w==
@@ -4970,10 +4970,10 @@ jws@^4.0.0:
     jwa "^2.0.1"
     safe-buffer "^5.0.1"
 
-katex@^0.17.0:
-  version "0.17.0"
-  resolved "https://registry.yarnpkg.com/katex/-/katex-0.17.0.tgz#536e25874ec9ac8728e3b4b7bf7fec6557b7dbf4"
-  integrity sha512-Vdw0ATsQ9V+LuegM/BTwQqV/6cTl5lbGcIrU+BCgLxyf6bo38ybOr372tuSIxir3CN720flu1meYR6XzNMwQnw==
+katex@0.18.4:
+  version "0.18.4"
+  resolved "https://registry.yarnpkg.com/katex/-/katex-0.18.4.tgz#aa09d0bfbcbab71a9a0f9d420def6c0d0a227a94"
+  integrity sha512-IMPntbRLOU+eu88XDiFKqQ8Akhr9Tv7jDMXqPhjG9SI1JMA4DIgXk4x9k4skJz2NZJXBRbC+2pYBLj9olqcZow==
   dependencies:
     commander "^8.3.0"
 
@@ -5140,12 +5140,12 @@ linebreak@^2.0.0:
   dependencies:
     unicode-trie "^3.0.0"
 
-linkify-it@^5.0.2:
-  version "5.0.2"
-  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-5.0.2.tgz#d3be0a693af3da9df3883f1e346a0e97461a8c19"
-  integrity sha512-ONTm2jCMAVZjgQa/Fy1kScXsuOoF5NPTsoFBdE1KVIZ2vAh/r9+Bqo+0jINCBYnavTPQZz38QzFTme79ENoN3Q==
+linkify-it@^6.1.2:
+  version "6.1.3"
+  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-6.1.3.tgz#2fae78ce56fb648a1c20197d34c9b6f38930a0e2"
+  integrity sha512-yHcxDqYLKH1zUtGzqWti7aIGCwT5urnngD8wAiVsy8MV/xNobpxs9hHORUta9rG8+H9XZzszA8hs9rOlGNGeCA==
   dependencies:
-    uc.micro "^2.0.0"
+    uc.micro "^3.0.0"
 
 local-pkg@^1.1.2:
   version "1.2.1"
@@ -5282,17 +5282,17 @@ markdown-it-front-matter@^0.2.4:
   resolved "https://registry.yarnpkg.com/markdown-it-front-matter/-/markdown-it-front-matter-0.2.4.tgz#cf29bc8222149b53575699357b1ece697bf39507"
   integrity sha512-25GUs0yjS2hLl8zAemVndeEzThB1p42yxuDEKbd4JlL3jiz+jsm6e56Ya8B0VREOkNxLYB4TTwaoPJ3ElMmW+w==
 
-markdown-it@^14.3.1:
-  version "14.3.3"
-  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-14.3.3.tgz#15e6e145d20b1499a7b323bb14e21062690132d8"
-  integrity sha512-L//tDAkjTjJCU6pBUSBTgs3Kg4InVaZuUZog/b6V12UKhcDQ7S78877ibbCanRExwPuYP1CZD7Gd2dxSy1GXRg==
+markdown-it@^15.3.0:
+  version "15.3.0"
+  resolved "https://registry.yarnpkg.com/markdown-it/-/markdown-it-15.3.0.tgz#611af650bc1c4bdae5aba8ea7698721922bb12a2"
+  integrity sha512-phuQb7yf3trNLSuYOVjh21ELavvwouTD9jFqxvgY4VzYdWbcv0v2icOe4ewmcmTvl4phVxDFJorfIZBa7mMjlQ==
   dependencies:
-    argparse "^2.0.1"
-    entities "^4.5.0"
-    linkify-it "^5.0.2"
-    mdurl "^2.0.0"
+    argparse "^3.0.4"
+    entities "^8.1.0"
+    linkify-it "^6.1.2"
+    mdurl "^2.1.0"
     punycode.js "^2.3.1"
-    uc.micro "^2.1.0"
+    uc.micro "^3.0.0"
 
 marked@^18.1.3, marked@^18.2.1, marked@^18.4.0, marked@^18.4.4:
   version "18.4.4"
@@ -5319,7 +5319,7 @@ mathjax-full@^3.2.2:
     mj-context-menu "^0.6.1"
     speech-rule-engine "^4.0.6"
 
-mdurl@^2.0.0:
+mdurl@^2.1.0:
   version "2.1.0"
   resolved "https://registry.yarnpkg.com/mdurl/-/mdurl-2.1.0.tgz#d711d3f7bce7f22c487c91be78545f356fa96573"
   integrity sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==
@@ -6017,7 +6017,7 @@ postcss-nesting@^13.0.2:
     "@csstools/selector-specificity" "^5.0.0"
     postcss-selector-parser "^7.0.0"
 
-postcss-selector-parser@^7.0.0, postcss-selector-parser@^7.1.4:
+postcss-selector-parser@^7.0.0, postcss-selector-parser@^7.2.1:
   version "7.2.1"
   resolved "https://registry.yarnpkg.com/postcss-selector-parser/-/postcss-selector-parser-7.2.1.tgz#7d53306479cfe1f40117f80aa6331e31667bc845"
   integrity sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==
@@ -6029,7 +6029,7 @@ postcss-value-parser@^4.2.0:
   resolved "https://registry.yarnpkg.com/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz#723c09920836ba6d3e5af019f92bc0971c02e514"
   integrity sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==
 
-postcss@^8.5.25, postcss@^8.5.26, postcss@^8.5.32, postcss@^8.5.35:
+postcss@^8.5.25, postcss@^8.5.32, postcss@^8.5.35:
   version "8.5.35"
   resolved "https://registry.yarnpkg.com/postcss/-/postcss-8.5.35.tgz#ca6d3988e25df51374f02e983615dcf48f3f3e4c"
   integrity sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==
@@ -7015,10 +7015,10 @@ typescript-eslint@^8.77.0:
   resolved "https://registry.yarnpkg.com/typescript/-/typescript-6.0.3.tgz#90251dc007916e972786cb94d74d15b185577d21"
   integrity sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==
 
-uc.micro@^2.0.0, uc.micro@^2.1.0:
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/uc.micro/-/uc.micro-2.1.0.tgz#f8d3f7d0ec4c3dea35a7e3c8efa4cb8b45c9e7ee"
-  integrity sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==
+uc.micro@^3.0.0:
+  version "3.0.0"
+  resolved "https://registry.yarnpkg.com/uc.micro/-/uc.micro-3.0.0.tgz#64d6cb0bfe2a558ce0ec7c8c0dc88a02d898f506"
+  integrity sha512-U3PppEkleoTnIfi8BozMx3yju3qc/L6SwqWo2Sw+54PX+PX0q9I+r1Um5HCmqD7n9VDX5/v3vQH/AjA6deDdtw==
 
 ufo@^1.6.3:
   version "1.6.4"
@@ -7422,7 +7422,7 @@ xmlchars@^2.2.0:
   resolved "https://registry.yarnpkg.com/xmlchars/-/xmlchars-2.2.0.tgz#060fe1bcb7f9c76fe2a17db86a9bc3ab894210cb"
   integrity sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==
 
-xss@^1.0.15:
+xss@^1.0.17:
   version "1.0.17"
   resolved "https://registry.yarnpkg.com/xss/-/xss-1.0.17.tgz#c761ef703d9b26603d7b19898a778cbd9361059f"
   integrity sha512-+SEr5IDSgTBnhT6bnnf0mVRHT91+HU517zkahLNhkWLz8retCgeR1YDT4OknLiExA5+chn2Wy7z3KyjvnD8A2w==
